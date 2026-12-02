@@ -27,7 +27,7 @@
 
 ### 2.1. Xác định đề tài & Phạm vi nâng cấp từ Đồ án Cơ sở
 - Chốt tên đề tài và mục tiêu cốt lõi: **"SinhVien-Market: Hệ thống giao dịch cho sinh viên ứng dụng AI đa phương thức để tìm kiếm và ghép nối nhu cầu – sản phẩm"**.
-- Rà soát toàn bộ mã nguồn bản Đồ án Cơ sở (`sinhvien-market-php`), lập tài liệu khảo sát [`docs/AUTH_SCREENS.md`](./AUTH_SCREENS.md) và ghi nhận **12 điểm chưa đồng nhất** về quy tắc xác thực, phân quyền, giao diện và trải nghiệm tìm kiếm.
+- Rà soát toàn bộ mã nguồn bản Đồ án Cơ sở (`sinhvien-market-php`), lập tài liệu khảo sát [`docs/AUTH_SCREENS.md`](../../sinhvien-market-next/docs/AUTH_SCREENS.md) và ghi nhận **12 điểm chưa đồng nhất** về quy tắc xác thực, phân quyền, giao diện và trải nghiệm tìm kiếm.
 - Xác định 3 trụ cột nâng cấp chính của Đồ án Chuyên ngành:
   1. **Tái cấu trúc giao diện & kiến trúc tách lớp (Decoupled Frontend/Backend)** với Next.js 16 và RESTful JSON API.
   2. **Ứng dụng AI đa phương thức (Văn bản + Hình ảnh)** để tìm kiếm và ghép nối hai chiều `REQUEST – OFFER` kèm gợi ý điều chỉnh điều kiện thông minh (**Counterfactual Recommendation**).
@@ -50,7 +50,7 @@
   - Xây dựng tầng giao tiếp API (`lib/api/client.ts`, `lib/api/auth.ts`) và bộ Schema kiểm tra dữ liệu (`lib/validation/auth.ts`) kèm thanh đo độ mạnh mật khẩu 4 mức.
   - Triển khai đợt 1 các màn hình xác thực sinh viên: Đăng nhập (`/login`), Đăng ký (`/register`), Quên mật khẩu 2 bước (`/forgot-password`).
 - **Chỉnh sửa tầng phản hồi Backend**:
-  - Bổ sung chuẩn hóa phản hồi JSON (`core/ApiController.php`, `core/PostResponseJson.php`) và soạn thảo hợp đồng tích hợp [`docs/AUTH_API_CONTRACT.md`](./AUTH_API_CONTRACT.md).
+  - Bổ sung chuẩn hóa phản hồi JSON (`core/ApiController.php`, `core/PostResponseJson.php`) và soạn thảo hợp đồng tích hợp [`docs/AUTH_API_CONTRACT.md`](../../sinhvien-market-next/docs/AUTH_API_CONTRACT.md).
 
 ### 2.4. Lên kế hoạch chỉnh sửa lâu dài
 - Thống nhất lộ trình thực hiện Đồ án Chuyên ngành theo từng tuần (Tuần 1 → Tuần 12):

@@ -152,7 +152,7 @@ Hoàn thiện tài liệu, kiểm tra toàn bộ hệ thống và chuẩn bị n
 
 | STT | Công việc | Người thực hiện | Trạng thái | Ghi chú |
 | 1 | Soạn `README.md` chuẩn GitHub | *(Tên)* | ✅ | Đã cập nhật đầy đủ |
-| 2 | Tổng hợp `BUG_FIX_NOTES.md` | *(Tên)* | ✅ | Đã bổ sung lỗi mới nhất |
+| 2 | Tổng hợp `docs/luu-tru-do-an-co-so/GHI_CHU_SUA_LOI_DO_AN_CO_SO.md` | *(Tên)* | ✅ | Đã bổ sung lỗi mới nhất |
 | 3 | Cập nhật Bộ lọc sản phẩm nâng cao (theo tình trạng) | *(Tên)* | ✅ | Auto-submit bằng JS |
 | 4 | Bổ sung Tính năng Huy hiệu Xác thực Sinh Viên | *(Tên)* | ✅ | Xác thực qua mail .edu.vn + UI Badges |
 | 5 | Bổ sung Tính năng Điểm Xu & Check-in & Đẩy tin | *(Tên)* | ✅ | Check-in +10, Đẩy tin -50 xu |

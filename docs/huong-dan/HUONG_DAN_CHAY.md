@@ -9,7 +9,7 @@ Hệ thống gồm 3 phần chạy độc lập:
 | Giao diện | Next.js 16 (thư mục `sinhvien-market-next/frontend`) | `http://localhost:3000` |
 
 Next.js chuyển mọi request `/api/*` và `/auth/google*` sang PHP, nên người dùng chỉ mở cổng 3000.
-Có Docker thì xem thêm [`DEMO_RUNBOOK.md`](./DEMO_RUNBOOK.md).
+Có Docker thì xem thêm [`DEMO_DOCKER.md`](./DEMO_DOCKER.md).
 
 ## 1. Yêu cầu
 
@@ -126,10 +126,10 @@ cd sinhvien-market-next/frontend
 npx vitest run; npx eslint .; npx tsc --noEmit         # tsc cần chạy `npm run build` hoặc `dev` một lần trước để sinh kiểu route
 ```
 
-Smoke test với dữ liệu thật: xem [`../scripts/qa/README.md`](../scripts/qa/README.md).
-Kiểm thử toàn hệ thống (260 kiểm tra API + 25 kịch bản trình duyệt): xem [`BAO_CAO_KIEM_THU_W10.md`](./BAO_CAO_KIEM_THU_W10.md) mục 8.
+Smoke test với dữ liệu thật: xem [`scripts/qa/README.md`](../../scripts/qa/README.md).
+Kiểm thử toàn hệ thống (260 kiểm tra API + 25 kịch bản trình duyệt): xem [`BAO_CAO_KIEM_THU_W10.md`](../bao-cao-ky-thuat/BAO_CAO_KIEM_THU_W10.md) mục 8.
 Kịch bản demo bảo vệ: [`KICH_BAN_DEMO.md`](./KICH_BAN_DEMO.md).
-Benchmark AI: xem [`../database/demo/marketplace/README.md`](../database/demo/marketplace/README.md) và `scripts/eval/`.
+Benchmark AI: xem [`database/demo/marketplace/README.md`](../../database/demo/marketplace/README.md) và `scripts/eval/`.
 
 ## 7. Lỗi thường gặp
 

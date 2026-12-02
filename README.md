@@ -17,7 +17,7 @@
 
 **SinhVienMarket** là nền tảng thương mại điện tử nội bộ được thiết kế riêng cho cộng đồng sinh viên ký túc xá — nơi việc trao tay đồ trực tiếp là hoàn toàn khả thi, giúp loại bỏ chi phí vận chuyển và các rào cản không cần thiết của các sàn thương mại lớn.
 
-> **Định hướng mở rộng:** dự án đang phát triển theo hướng nền tảng quản lý KTX tích hợp dịch vụ và sàn giao dịch. Backend vẫn là PHP MVC hiện tại, frontend tiếp tục dùng Next.js. Phạm vi MVP và các quyết định kiến trúc được ghi tại [`docs/KTX_PLATFORM_FOUNDATION.md`](./docs/KTX_PLATFORM_FOUNDATION.md).
+> **Định hướng mở rộng:** dự án đang phát triển theo hướng nền tảng quản lý KTX tích hợp dịch vụ và sàn giao dịch. Backend vẫn là PHP MVC hiện tại, frontend tiếp tục dùng Next.js. Phạm vi MVP và các quyết định kiến trúc được ghi tại [`docs/ktx-thiet-ke/1_NEN_TANG_KTX.md`](./docs/ktx-thiet-ke/1_NEN_TANG_KTX.md).
 
 ### Chạy môi trường phát triển bằng Docker
 
@@ -169,7 +169,9 @@ Browser Request
 ## 🚀 Cài Đặt & Chạy Local
 
 Hướng dẫn đầy đủ (DB, API PHP, giao diện Next.js, dữ liệu demo, kiểm thử, lỗi thường gặp):
-**[`docs/HUONG_DAN_CHAY.md`](./docs/HUONG_DAN_CHAY.md)**.
+**[`docs/huong-dan/HUONG_DAN_CHAY.md`](./docs/huong-dan/HUONG_DAN_CHAY.md)**.
+
+Toàn bộ báo cáo và tài liệu đồ án: **[`docs/README.md`](./docs/README.md)** (bắt đầu từ [`docs/TONG_HOP_DO_AN.md`](./docs/TONG_HOP_DO_AN.md)).
 
 Tóm tắt:
 

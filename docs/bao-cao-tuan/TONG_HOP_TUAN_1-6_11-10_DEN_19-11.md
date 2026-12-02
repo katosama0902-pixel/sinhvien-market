@@ -69,7 +69,7 @@ Các nhóm nghiệp vụ được xác định:
 - **AI:** baseline cục bộ cho matching và phân loại nghiệp vụ trong nhánh nền tảng; thử nghiệm Gemini/Jina bên ngoài chỉ nằm ở nhánh prototype riêng.
 - **Kiến trúc mục tiêu:** modular monolith PHP kết hợp các dịch vụ AI có ranh giới rõ ràng khi cần. Tài liệu AI branch có chỗ mô tả Laravel/PostgreSQL/FastAPI; nội dung này là hợp đồng/đề xuất của prototype, **không phản ánh kiến trúc backend đã chốt cho repository**.
 
-Tài liệu kiến trúc và audit trên nhánh `main` là `docs/KTX_PLATFORM_FOUNDATION.md`. Tài liệu triển khai tuần 9–12 và tuần 13–16 trên `main` tương ứng là `docs/WEEK_9_12_FINANCE_NOTICES_MATCHING.md` và `docs/WEEK_13_16_DELIVERY.md`.
+Tài liệu kiến trúc và audit trên nhánh `main` là `docs/ktx-thiet-ke/1_NEN_TANG_KTX.md`. Tài liệu triển khai tuần 9–12 và tuần 13–16 trên `main` tương ứng là `docs/ktx-thiet-ke/2_TAI_CHINH_THONG_BAO_MATCHING.md` và `docs/ktx-thiet-ke/3_TRO_LY_CUC_BO_VAN_HANH.md`.
 
 ## 4. Công việc theo giai đoạn
 
@@ -90,7 +90,7 @@ Các phase admin sau đó bổ sung:
 - Giao dịch, báo cáo, đánh giá, giveaway/vòng quay và audit log.
 - Hợp đồng API và test unit/E2E riêng cho các nhóm giao diện.
 
-Tài liệu auth/admin lịch sử gồm [`AUTH_SCREENS.md`](./AUTH_SCREENS.md), [`AUTH_API_CONTRACT.md`](./AUTH_API_CONTRACT.md), [`ADMIN_SCREENS.md`](./ADMIN_SCREENS.md), [`BAO_CAO_TUAN_1_2.md`](./BAO_CAO_TUAN_1_2.md) và `BAO_CAO_TUAN_3.md`.
+Tài liệu auth/admin lịch sử gồm [`AUTH_SCREENS.md`](../../sinhvien-market-next/docs/AUTH_SCREENS.md), [`AUTH_API_CONTRACT.md`](../../sinhvien-market-next/docs/AUTH_API_CONTRACT.md), [`ADMIN_SCREENS.md`](../../sinhvien-market-next/docs/ADMIN_SCREENS.md), [`BAO_CAO_TUAN_1_2.md`](./BAO_CAO_TUAN_1.md) và `BAO_CAO_TUAN_3.md`.
 
 > Một số tài liệu giai đoạn đầu ghi kiến trúc Node.js như kế hoạch ban đầu. Quyết định về sau của chủ dự án là giữ PHP MVC; cần ưu tiên quyết định và tài liệu nền KTX mới hơn khi có khác biệt.
 
@@ -167,7 +167,7 @@ Matching baseline trong nhánh nền tảng:
 - Dùng cosine similarity, candidate scan giới hạn cho quy mô demo.
 - Lưu kết quả đánh giá thủ công bằng P@5, Recall@5, MRR@5 và NDCG@5.
 
-Đây là **baseline lexical có thể tái lập**, không phải mô hình ngôn ngữ đã huấn luyện, không hiểu ảnh và không đảm bảo bắt được đồng nghĩa. Tài liệu giải thích rõ giới hạn trong [`WEEK_9_12_FINANCE_NOTICES_MATCHING.md`](../../docs/WEEK_9_12_FINANCE_NOTICES_MATCHING.md).
+Đây là **baseline lexical có thể tái lập**, không phải mô hình ngôn ngữ đã huấn luyện, không hiểu ảnh và không đảm bảo bắt được đồng nghĩa. Tài liệu giải thích rõ giới hạn trong [`WEEK_9_12_FINANCE_NOTICES_MATCHING.md`](../ktx-thiet-ke/2_TAI_CHINH_THONG_BAO_MATCHING.md).
 
 ### 4.7. Tuần 13–16: AI hỗ trợ vận hành, kiểm thử và demo
 
@@ -214,7 +214,7 @@ Giới hạn và vấn đề trước khi tích hợp:
 6. Build nhánh này thất bại do Next.js nhận PostCSS config ở root không phù hợp Tailwind v4; cũng có cảnh báo nhiều lockfile và workspace root. Không có E2E pass được xác nhận cho nhánh prototype.
 7. Có merge conflict trên `MainShell.tsx` khi thử hợp nhất với `main`.
 
-Kết luận cho phần AI: phù hợp làm prototype nghiên cứu và trình diễn logic trên dữ liệu mẫu; **chưa phù hợp đưa nguyên trạng vào nghiệp vụ marketplace thật**. Yêu cầu chi tiết được ghi trong [`AI_REQUEST_OFFER_SPEC.md`](./AI_REQUEST_OFFER_SPEC.md), contract và benchmark tại các tài liệu AI cùng thư mục.
+Kết luận cho phần AI: phù hợp làm prototype nghiên cứu và trình diễn logic trên dữ liệu mẫu; **chưa phù hợp đưa nguyên trạng vào nghiệp vụ marketplace thật**. Yêu cầu chi tiết được ghi trong [`AI_REQUEST_OFFER_SPEC.md`](../../sinhvien-market-next/docs/AI_REQUEST_OFFER_SPEC.md), contract và benchmark tại các tài liệu AI cùng thư mục.
 
 ## 5. Dữ liệu, migration và API
 
@@ -304,10 +304,10 @@ Các migration là additive và cần chạy theo thứ tự sau khi database n�
 
 ## 10. Tài liệu và mã nguồn tham chiếu
 
-- Nền tảng KTX trên `main`: `docs/KTX_PLATFORM_FOUNDATION.md`
-- Tuần 9–12 trên `main`: `docs/WEEK_9_12_FINANCE_NOTICES_MATCHING.md`
-- Tuần 13–16 trên `main`: `docs/WEEK_13_16_DELIVERY.md`, `docs/DEMO_RUNBOOK.md`
-- AI REQUEST–OFFER prototype: [`AI_REQUEST_OFFER_SPEC.md`](./AI_REQUEST_OFFER_SPEC.md), [`AI_MATCHING_API_CONTRACT.md`](./AI_MATCHING_API_CONTRACT.md), [`BAO_CAO_SO_SANH_EMBEDDING.md`](./BAO_CAO_SO_SANH_EMBEDDING.md)
+- Nền tảng KTX trên `main`: `docs/ktx-thiet-ke/1_NEN_TANG_KTX.md`
+- Tuần 9–12 trên `main`: `docs/ktx-thiet-ke/2_TAI_CHINH_THONG_BAO_MATCHING.md`
+- Tuần 13–16 trên `main`: `docs/ktx-thiet-ke/3_TRO_LY_CUC_BO_VAN_HANH.md`, `docs/huong-dan/DEMO_DOCKER.md`
+- AI REQUEST–OFFER prototype: [`AI_REQUEST_OFFER_SPEC.md`](../../sinhvien-market-next/docs/AI_REQUEST_OFFER_SPEC.md), [`AI_MATCHING_API_CONTRACT.md`](../../sinhvien-market-next/docs/AI_MATCHING_API_CONTRACT.md), [`BAO_CAO_SO_SANH_EMBEDDING.md`](../bao-cao-ky-thuat/NGUYEN_MAU_SO_SANH_EMBEDDING.md)
 - Backend chính: `app/controllers/ResidenceApiController.php`, `ResidenceFinanceApiController.php`, `MarketplaceMatchingApiController.php`; models/services tương ứng trong `app/models/` và `app/services/`.
 - Frontend chính: `sinhvien-market-next/frontend/app/` và `sinhvien-market-next/frontend/lib/api/`.
 

@@ -191,4 +191,4 @@ Các action phụ trợ trong PHP:
 - **Phase 5 — Kiểm thử tự động (Vitest + Playwright), Đo tốc độ & Tài liệu**:
   - Unit test (Vitest) cho các hàm nghiệp vụ & validate của Admin.
   - E2E test & đo tốc độ phản hồi (Playwright) cho các luồng quản trị.
-  - Hoàn thiện `docs/ADMIN_API_CONTRACT.md` và báo cáo tuần 3 (`docs/BAO_CAO_TUAN_3.md`).
+  - Hoàn thiện `docs/ADMIN_API_CONTRACT.md` và báo cáo tuần 3 (`docs/bao-cao-tuan/BAO_CAO_TUAN_3.md`).

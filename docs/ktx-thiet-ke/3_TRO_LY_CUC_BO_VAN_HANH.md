@@ -20,7 +20,7 @@
 
 - Seed fixture ở `scripts/seed-demo.php` tạo tài khoản giả với mật khẩu sinh ngẫu nhiên một lần, nội quy demo và yêu cầu sửa chữa giả. Script từ chối nếu tên database không khớp chính xác `sinhvien_market_demo`, hoặc môi trường là production; không chạy script này trên dữ liệu hiện có.
 - `docker-compose.demo.yml` là demo stack độc lập, volume MySQL riêng, không publish cổng DB và dùng Next.js production build. Chỉ mở rộng ra mạng nội bộ sau khi đặt secret riêng, HTTPS/reverse proxy, firewall và rà soát cấu hình.
-- Quy trình khởi tạo và demo chi tiết ở [`DEMO_RUNBOOK.md`](./DEMO_RUNBOOK.md).
+- Quy trình khởi tạo và demo chi tiết ở [`DEMO_RUNBOOK.md`](../huong-dan/DEMO_DOCKER.md).
 
 ## Kiểm tra kỹ thuật
 

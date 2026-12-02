@@ -17,7 +17,7 @@
  *   according to MatchingEngine itself (the deployed rules).
  * - Latency: cold (query embedding call) and warm (ranking with cached vectors).
  *
- * Writes scripts/eval/results/benchmark_w8.json and docs/BAO_CAO_BENCHMARK_W8.md.
+ * Writes scripts/eval/results/benchmark_w8.json and docs/bao-cao-ky-thuat/BAO_CAO_BENCHMARK_W8.md.
  */
 
 declare(strict_types=1);
@@ -484,5 +484,5 @@ $md[] = '- Chỉ 4 OFFER và 2 REQUEST có ảnh, nên đóng góp của kênh �
 $md[] = '- Nhãn ngữ nghĩa do nhóm tự gán (một người gán), chưa đo độ đồng thuận giữa người gán.';
 $md[] = '- Hằng số hiệu chỉnh từng kênh lấy từ prototype; W8 chỉ tinh chỉnh ngưỡng trên dev.';
 @mkdir(ROOT . '/docs', 0777, true);
-file_put_contents(ROOT . '/docs/BAO_CAO_BENCHMARK_W8.md', implode("\n", $md) . "\n");
-fwrite(STDOUT, "Wrote docs/BAO_CAO_BENCHMARK_W8.md\n");
+file_put_contents(ROOT . '/docs/bao-cao-ky-thuat/BAO_CAO_BENCHMARK_W8.md', implode("\n", $md) . "\n");
+fwrite(STDOUT, "Wrote docs/bao-cao-ky-thuat/BAO_CAO_BENCHMARK_W8.md\n");

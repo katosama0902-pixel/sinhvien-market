@@ -19,14 +19,14 @@
 | 1 | **Thiết kế cấu trúc REQUEST – OFFER** | `docs/AI_REQUEST_OFFER_SPEC.md`, `docs/AI_MATCHING_API_CONTRACT.md`, `lib/types/matching.ts` | ✅ Hoàn thành |
 | 2 | **Bổ sung thêm các tính năng mới cho dự án như: mua đồ ăn nhanh, mua gói thành viên cho 1 số dịch vụ,....** | Mở rộng danh mục dịch vụ & tiện ích đời sống sinh viên, Đổi thưởng (`/rewards`), Đấu giá ngược, Giveaway (`/admin/giveaway-spin`) & 13 màn hình Quản trị (`/admin/*`) | ✅ Hoàn thành |
 | 3 | **Thiết lập môi trường Python và FastAPI** | `sinhvien-market-next/ai-lab/` (`matching_core.py`, `run_benchmark.py`, Vector Cache & API Key Rotator) | ✅ Hoàn thành |
-| 4 | **Kiểm tra thời gian xử lý và chi phí của từng phương án** | `docs/BAO_CAO_SO_SANH_EMBEDDING.md`, `tests/e2e/admin-flows.spec.ts` | ✅ Hoàn thành |
+| 4 | **Kiểm tra thời gian xử lý và chi phí của từng phương án** | `docs/bao-cao-ky-thuat/NGUYEN_MAU_SO_SANH_EMBEDDING.md`, `tests/e2e/admin-flows.spec.ts` | ✅ Hoàn thành |
 
 ---
 
 ## 2. Chi tiết kết quả thực hiện trong Tuần 3
 
 ### 2.1. Thiết kế cấu trúc REQUEST – OFFER
-- Xây dựng đặc tả kỹ thuật [`docs/AI_REQUEST_OFFER_SPEC.md`](./AI_REQUEST_OFFER_SPEC.md) và hợp đồng giao tiếp API [`docs/AI_MATCHING_API_CONTRACT.md`](./AI_MATCHING_API_CONTRACT.md).
+- Xây dựng đặc tả kỹ thuật [`docs/AI_REQUEST_OFFER_SPEC.md`](../../sinhvien-market-next/docs/AI_REQUEST_OFFER_SPEC.md) và hợp đồng giao tiếp API [`docs/AI_MATCHING_API_CONTRACT.md`](../../sinhvien-market-next/docs/AI_MATCHING_API_CONTRACT.md).
 - Thiết kế cấu trúc thực thể song phương:
   - **OFFER (Nguồn cung / Sản phẩm đăng bán)**: gồm `id`, `title`, `description`, `category`, `price`, `condition` (`new` / `like_new` / `used`), `campusZone` (Khu A, Khu B, Cổng chính...), `transactionType` (`sale` / `exchange` / `auction`), `imageUrl`, `embeddingVector`.
   - **REQUEST (Nhu cầu tìm mua / trao đổi của sinh viên)**: gồm mô tả ngữ nghĩa tự nhiên, hình ảnh mẫu tham chiếu (`referenceImage`) và tập ràng buộc có gắn nhãn chế độ **`hard` (bắt buộc thỏa mãn 100%)** hoặc **`soft` (ưu tiên, cho phép hệ thống AI đề xuất nới lỏng có giải thích — Counterfactual Recommendation)**.

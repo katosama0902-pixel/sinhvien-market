@@ -18,7 +18,7 @@
 |---|---|---|---|
 | 1 | **Xây dựng giao diện và kiểm thử lần 1 cho REQUEST – OFFER** | `app/requests/page.tsx`, `app/marketplace/matching/page.tsx`, `lib/matching/engine.ts`, `tests/unit/matching.test.ts` | ✅ Hoàn thành |
 | 2 | **Bổ sung database cho dự án** | `database/migrations/20261104_ktx_foundation.sql`, `20261104_ktx_operations.sql`, `lib/data/offers.json`, `lib/data/requests.json` | ✅ Hoàn thành |
-| 3 | **Xây dựng 1 vài tính năng mới cho phép quản lý toàn bộ KTX thay vì là web bán hàng đơn thuần** | `app/residence/*`, `app/rentals/page.tsx`, `app/admin/residence/*`, `docs/KTX_PLATFORM_FOUNDATION.md` | ✅ Hoàn thành |
+| 3 | **Xây dựng 1 vài tính năng mới cho phép quản lý toàn bộ KTX thay vì là web bán hàng đơn thuần** | `app/residence/*`, `app/rentals/page.tsx`, `app/admin/residence/*`, `docs/ktx-thiet-ke/1_NEN_TANG_KTX.md` | ✅ Hoàn thành |
 | 4 | **Tối ưu hóa giao diện.** | Đồng bộ hệ màu **Xanh dương – Trắng**, `MainShell.tsx`, `KtxPageHeader.tsx`, `AdminKtxHeader.tsx`, `FlowFrame.tsx` | ✅ Hoàn thành |
 
 ---

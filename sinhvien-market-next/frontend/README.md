@@ -15,7 +15,7 @@ rewrite cùng origin để chia sẻ cookie phiên.
   marketplace và các luồng user. Các thao tác ghi dùng phiên PHP và CSRF.
 - Luồng KTX ban đầu có hồ sơ sinh viên, đăng ký lưu trú, xét duyệt của ban quản
   lý và hợp đồng chờ phân phòng; backend tiếp tục là PHP MVC. Xem
-  [`docs/KTX_PLATFORM_FOUNDATION.md`](../../docs/KTX_PLATFORM_FOUNDATION.md).
+  [`docs/ktx-thiet-ke/1_NEN_TANG_KTX.md`](../../docs/ktx-thiet-ke/1_NEN_TANG_KTX.md).
 - Các POST biểu mẫu PHP cũ cho đăng nhập/đăng ký/OTP/khôi phục mật khẩu và tạo
   sản phẩm không render HTML nữa; chúng trả JSON `410 LEGACY_ENDPOINT_MOVED`.
 - Mọi response POST từ PHP được chuẩn hóa thành JSON, kể cả redirect, route

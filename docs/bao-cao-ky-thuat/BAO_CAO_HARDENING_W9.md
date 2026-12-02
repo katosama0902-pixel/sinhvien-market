@@ -61,5 +61,5 @@ DB demo được dựng lại từ đầu (`schema.sql` + migration + `seed-demo
 ## 6. Còn lại sau W9
 
 - Vector lưu dạng JSON (khoảng 11 KB/tin). Khi số tin tăng lên hàng nghìn, nên chuyển sang dạng nhị phân hoặc dùng chỉ mục vector.
-- Chưa có E2E Playwright chạy với API thật trong CI. Hiện smoke test và UI crawl chạy tay theo [`scripts/qa/README.md`](../scripts/qa/README.md).
+- Chưa có E2E Playwright chạy với API thật trong CI. Hiện smoke test và UI crawl chạy tay theo [`scripts/qa/README.md`](../../scripts/qa/README.md).
 - Bot trả lời tin nhắn phụ thuộc các model Gemini lite, đôi lúc quá tải (đã có cơ chế thử model dự phòng).

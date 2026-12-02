@@ -17,10 +17,10 @@
 
 | STT | Nội dung công việc | Tài liệu / Mã nguồn kết quả | Trạng thái |
 |---|---|---|---|
-| 1 | **Thực nghiệm và đánh giá mô hình AI ghép nối trên hệ thống thật** | `scripts/eval/run-benchmark.php`, `docs/BAO_CAO_BENCHMARK_W8.md`, `scripts/eval/results/benchmark_w8.json` | ✅ Hoàn thành |
-| 2 | **Rà soát bảo mật và tối ưu hiệu năng** | `GoogleAuthController.php`, `PusherService.php`, `database/schema.sql`, `SmartSearchService.php`, `docs/BAO_CAO_HARDENING_W9.md` | ✅ Hoàn thành |
+| 1 | **Thực nghiệm và đánh giá mô hình AI ghép nối trên hệ thống thật** | `scripts/eval/run-benchmark.php`, `docs/bao-cao-ky-thuat/BAO_CAO_BENCHMARK_W8.md`, `scripts/eval/results/benchmark_w8.json` | ✅ Hoàn thành |
+| 2 | **Rà soát bảo mật và tối ưu hiệu năng** | `GoogleAuthController.php`, `PusherService.php`, `database/schema.sql`, `SmartSearchService.php`, `docs/bao-cao-ky-thuat/BAO_CAO_HARDENING_W9.md` | ✅ Hoàn thành |
 | 3 | **Kiểm thử toàn hệ thống và sửa lỗi** | `scripts/qa/` (smoke test API, duyệt giao diện), trang `/requests`, các trang chat / KTX / admin | ✅ Hoàn thành |
-| 4 | **Nhắn tin thời gian thực và tài liệu triển khai** | `RealtimeApiController.php`, `lib/realtime.ts`, `docs/HUONG_DAN_CHAY.md`, `.github/workflows/phpunit.yml` | ✅ Hoàn thành |
+| 4 | **Nhắn tin thời gian thực và tài liệu triển khai** | `RealtimeApiController.php`, `lib/realtime.ts`, `docs/huong-dan/HUONG_DAN_CHAY.md`, `.github/workflows/phpunit.yml` | ✅ Hoàn thành |
 
 ---
 
@@ -44,7 +44,7 @@
 - **Thay đổi so với báo cáo tuần 5:** tìm kiếm AI trên trang Sản phẩm và tìm bằng ảnh giờ dùng Gemini thật qua backend. Cách nhận diện ảnh bằng chữ ký màu RGB 8×8 và luật khái niệm viết tay chỉ còn ở chế độ dữ liệu mẫu (mock).
 
 ### 2.2. Rà soát bảo mật và tối ưu hiệu năng
-- **Bảo mật** (chi tiết trong `docs/BAO_CAO_HARDENING_W9.md`):
+- **Bảo mật** (chi tiết trong `docs/bao-cao-ky-thuat/BAO_CAO_HARDENING_W9.md`):
   - **Đăng nhập Google:**
     - từ chối email Google chưa xác minh (chống chiếm tài khoản);
     - chặn tài khoản đã bị khóa;
@@ -87,7 +87,7 @@
   - khách chưa đăng nhập → 401;
   - nghe kênh của người khác, kênh công khai kiểu cũ, hoặc thiếu CSRF → 403.
 - **Tài liệu:**
-  - `docs/HUONG_DAN_CHAY.md`: cài đặt CSDL, cấu hình `.env`, chạy API/giao diện, dữ liệu demo, kiểm thử và bảng lỗi thường gặp;
+  - `docs/huong-dan/HUONG_DAN_CHAY.md`: cài đặt CSDL, cấu hình `.env`, chạy API/giao diện, dữ liệu demo, kiểm thử và bảng lỗi thường gặp;
   - cập nhật README.
 
 ### 2.5. Tổng hợp kiểm thử cuối tuần

@@ -57,7 +57,7 @@ Các khóa quan trọng trong `.env`:
 | `GEMINI_API_KEY` | Key Google AI Studio: tìm kiếm AI, bot trả lời tin nhắn, kiểm duyệt bài |
 | `GEMINI_CHAT_MODEL` | *(tùy chọn)* Danh sách model chat thử lần lượt, mặc định `gemini-3.1-flash-lite,gemini-3.5-flash-lite` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth client loại *Web application* |
-| `GOOGLE_REDIRECT_URI` | `http://localhost:8081/auth/google/callback`. Phải khai báo **y hệt** trong Google Cloud Console |
+| `GOOGLE_REDIRECT_URI` | `http://localhost:3000/auth/google/callback` (đi qua Next.js, Next chuyển tiếp sang API). Phải khai báo **y hệt** trong Google Cloud Console |
 | `STUDENT_EMAIL_DOMAINS` | *(tùy chọn)* Đuôi email trường được cấp tích xanh, ngoài `.edu.vn`, `.ac.vn`, `.edu` |
 | `PUSHER_APP_ID`, `PUSHER_APP_KEY`, `PUSHER_APP_SECRET`, `PUSHER_APP_CLUSTER` | *(tùy chọn)* Chat tức thời. Tạo app *Channels* miễn phí tại dashboard.pusher.com, chép 4 giá trị ở tab *App Keys*. Không có thì chat tự cập nhật mỗi 5 giây |
 
@@ -141,6 +141,7 @@ Benchmark AI: xem [`database/demo/marketplace/README.md`](../../database/demo/ma
 |---|---|
 | Đăng nhập Google báo "Máy chủ không xác thực được với Google"; log có `cURL 60` | `php.ini` thiếu `curl.cainfo` (xem bước 1) |
 | Google báo *Access blocked / redirect_uri_mismatch* | `GOOGLE_REDIRECT_URI` khác với URI đã khai báo; hoặc thiếu `GOOGLE_CLIENT_ID` |
+| Đăng nhập Google xong gặp trang 404 tại `.../sinhvien-market/auth/google/callback` | `.env` còn giá trị cũ thời XAMPP (thư mục con `sinhvien-market`). Đổi `GOOGLE_REDIRECT_URI` thành `http://localhost:3000/auth/google/callback`, khai báo URI này trong Google Cloud Console, rồi khởi động lại API |
 | Đăng nhập Google xong vẫn ở trang đăng nhập | Đang mở bằng `127.0.0.1`; hãy dùng `localhost` |
 | Mở trang PHP cũ (ví dụ `:8081/login`) gặp lỗi 503 "chưa cấu hình giao diện" | `.env` thiếu `NEXT_APP_URL` (trước đây lỗi này gây vòng lặp chuyển hướng) |
 | Tìm kiếm hiện "đang tìm theo từ khóa" (dải màu vàng) | Gemini chưa cấu hình, hết hạn mức hoặc quá tải. Kết quả vẫn đúng nhưng chỉ dựa trên từ khóa |

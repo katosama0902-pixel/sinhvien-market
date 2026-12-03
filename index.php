@@ -232,6 +232,7 @@ $router->get('api/marketplace/requests/{id}/image', 'BuyerRequestApi', 'image');
 $router->post('api/marketplace/requests/{id}/matches', 'BuyerRequestApi', 'matches');
 // Smart (semantic) product search — one search box; text for guests, image needs login.
 $router->post('api/marketplace/smart-search', 'SmartSearchApi', 'search');
+$router->post('api/marketplace/price-advice', 'PriceAdviceApi', 'advise');
 $router->get('api/products/search', 'Product', 'apiSearch');
 $router->get('api/auction/price', 'Auction', 'apiPrice');
 

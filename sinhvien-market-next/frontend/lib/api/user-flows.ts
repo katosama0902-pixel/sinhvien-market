@@ -561,6 +561,38 @@ export async function confirmTransactionBankPayment(
   );
 }
 
+export interface PriceAdvice {
+  role: "buyer" | "seller";
+  /** none = nothing to compare and no asking price: no numbers given. */
+  confidence: "high" | "medium" | "low" | "none";
+  fairRange: { low: number; high: number } | null;
+  fairPrice: number | null;
+  /** Asking price compared with the fair range (buyer view of a listing). */
+  verdict: "cheap" | "fair" | "high" | null;
+  suggestedOffer: number | null;
+  maxPrice: number | null;
+  suggestedListPrice: number | null;
+  terms: Array<{ code: "pickup" | "fast" | "stale" | "check"; text: string }>;
+  comparables: Array<{ id: number; title: string; price: number; condition: string; status: "active" | "sold" }>;
+  basis: string;
+  message: string | null;
+  messageSource: "ai" | "template" | null;
+  productId?: number;
+  listPrice?: number;
+}
+
+/** "Trợ lý trả giá AI": advice for a listing, or a selling price for a new listing. */
+export async function getPriceAdvice(
+  user: AuthUser,
+  input: { productId: number } | { title: string; categoryId: number; condition: string },
+): Promise<PriceAdvice> {
+  requireUser(user);
+  if (!USE_MOCK) {
+    return apiRequest<PriceAdvice>("/marketplace/price-advice", { method: "POST", body: input });
+  }
+  throw new ApiError("NOT_IMPLEMENTED", "Trợ lý trả giá cần backend PHP đã kết nối.", { status: 501 });
+}
+
 export const LISTING_REPORT_REASONS = [
   "Hàng cấm / vi phạm pháp luật",
   "Lừa đảo / giả mạo",

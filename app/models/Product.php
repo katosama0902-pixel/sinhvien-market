@@ -366,4 +366,30 @@ class Product extends Model
             [$status, $note, $id]
         );
     }
+
+    /**
+     * Same-category sale listings for price advice. Sold items carry the price they
+     * actually changed hands at (latest non-cancelled transaction), others their asking price.
+     *
+     * @return list<array{id:int, title:string, price:int, condition:string, status:string}>
+     */
+    public function priceComparables(int $categoryId, int $excludeId = 0, int $limit = 300): array
+    {
+        $rows = $this->query(
+            "SELECT p.id, p.title, p.condition, p.status,
+                    COALESCE((SELECT t.amount FROM transactions t
+                              WHERE t.product_id = p.id AND t.order_status <> 'cancelled'
+                              ORDER BY t.id DESC LIMIT 1), p.price) AS price
+             FROM products p
+             WHERE p.category_id = ? AND p.id <> ? AND p.type = 'sale'
+               AND p.status IN ('active', 'sold') AND p.price > 0
+             ORDER BY p.updated_at DESC
+             LIMIT ?",
+            [$categoryId, $excludeId, $limit]
+        );
+        return array_map(fn (array $r): array => [
+            'id' => (int)$r['id'], 'title' => (string)$r['title'], 'price' => (int)$r['price'],
+            'condition' => (string)$r['condition'], 'status' => (string)$r['status'],
+        ], $rows);
+    }
 }

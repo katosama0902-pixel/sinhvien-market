@@ -384,6 +384,40 @@ check("Người khác không xem được nhu cầu", other.call("POST", f"/api/
 check("Đóng nhu cầu", buyer.call("POST", f"/api/marketplace/requests/{req.get('id')}/close"), 200)
 check("Tìm kiếm matching cơ sở (hashing)", buyer.call("GET", "/api/marketplace/matching/search?q=" + urllib.parse.quote("bàn học nhỏ")), 200)
 
+# ================================================================ F2. Trợ lý trả giá AI
+section("F2. Trợ lý trả giá AI (AI Negotiator)")
+# Danh sách mới: nhóm E đã bán/hủy vài tin của người bán, cần tin còn đang bán.
+live = []
+for page in range(1, 5):
+    chunk = items(guest.call("GET", f"/api/marketplace/products?limit=50&page={page}")[1].get("data"))
+    live += chunk
+    if len(chunk) < 50:
+        break
+pa_target = next((p for p in live if p.get("sellerId") == seller_id and p.get("type") == "sale" and (p.get("price") or 0) > 0), None)
+record(pa_target is not None, "Có tin đang bán của người bán để thử", str((pa_target or {}).get("title")))
+if pa_target:
+    adv = check("Người mua xin gợi ý trả giá", buyer.call("POST", "/api/marketplace/price-advice", {"productId": pa_target["id"]}), 200) or {}
+    record(adv.get("role") == "buyer" and adv.get("fairRange") is not None, "Có khoảng giá hợp lý cho người mua",
+           f"{adv.get('fairRange')} · {adv.get('confidence')} · {adv.get('basis')}")
+    record(adv.get("suggestedOffer") is not None and adv["suggestedOffer"] <= (adv.get("maxPrice") or 0) <= pa_target["price"],
+           "Đề nghị ≤ mức tối đa ≤ giá niêm yết", f"đề nghị {adv.get('suggestedOffer')} · tối đa {adv.get('maxPrice')} · niêm yết {pa_target['price']}")
+    codes = [t.get("code") for t in adv.get("terms") or []]
+    record("pickup" in codes, "Cùng tòa KTX: gợi ý tự qua lấy để xin giảm", ",".join(map(str, codes)))
+    record(bool(adv.get("message")) and str(adv.get("suggestedOffer")) [:3] in (adv.get("message") or "").replace(".", ""),
+           "Có lời nhắn soạn sẵn chứa đúng mức đề nghị", f"[{adv.get('messageSource')}] {(adv.get('message') or '')[:120]}")
+    own = check("Người bán xem giá tin của mình", seller.call("POST", "/api/marketplace/price-advice", {"productId": pa_target["id"]}), 200) or {}
+    record(own.get("role") == "seller" and own.get("suggestedOffer") is None, "Người bán nhận góc nhìn người bán (không có mức trả giá)", str(own.get("role")))
+    cat_id = pa_target.get("categoryId") or cats[0]["id"]
+    new = check("Gợi ý giá bán khi đăng tin", seller.call("POST", "/api/marketplace/price-advice", {"title": pa_target["title"], "categoryId": cat_id, "condition": "used"}), 200) or {}
+    record(new.get("suggestedListPrice") is not None, "Có giá bán gợi ý", f"{new.get('suggestedListPrice')} trong {new.get('fairRange')}")
+check("Khách chưa đăng nhập -> 401", guest.call("POST", "/api/marketplace/price-advice", {"productId": plist[0]["id"]}), 401)
+check("Thiếu CSRF -> 403", buyer.call("POST", "/api/marketplace/price-advice", {"productId": plist[0]["id"]}, csrf=False), (400, 403, 419))
+check("Tin không tồn tại -> 404", buyer.call("POST", "/api/marketplace/price-advice", {"productId": 99999999}), 404)
+ex = next((p for p in plist if p.get("type") == "exchange"), None)
+if ex:
+    check("Tin trao đổi không áp dụng -> 422", buyer.call("POST", "/api/marketplace/price-advice", {"productId": ex["id"]}), 422)
+check("Thiếu tên món khi hỏi giá bán -> 422", seller.call("POST", "/api/marketplace/price-advice", {"title": "", "categoryId": cats[0]["id"]}), 422)
+
 # ================================================================ G. Báo cáo, thông báo
 section("G. Báo cáo vi phạm, thông báo, phần thưởng")
 target = next((p for p in plist if p.get("sellerId") not in (seller_id,)), plist[-1])

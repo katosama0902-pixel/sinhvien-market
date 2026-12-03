@@ -316,6 +316,43 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
   }
   record(overflow.length === 0, `${MOBILE.length} trang không tràn ngang ở 390px`, overflow.join(", "));
 
+  // ------------------------------------------------------------ 8. Trợ lý trả giá AI
+  group = "UI-8. Trợ lý trả giá AI";
+  console.log("\n=== " + group + " ===");
+  const fresh = await (await sellerCtx.request.get(BASE + "/api/marketplace/products?limit=50")).json();
+  const negotiable = fresh.data.find((p) => p.sellerId === meId && p.type === "sale" && p.price > 0);
+  await step("Người mua mở trợ lý trả giá trên trang sản phẩm", async () => {
+    await bp.goto(`${BASE}/products/${negotiable.id}`, { waitUntil: "networkidle" });
+    await bp.getByRole("button", { name: /Trợ lý trả giá AI/ }).click();
+    const panel = bp.getByRole("region", { name: "Trợ lý trả giá AI" });
+    await panel.getByText(/Khoảng giá hợp lý/).waitFor({ timeout: 30000 });
+    await panel.scrollIntoViewIfNeeded();
+    await shot(bp, "23-tro-ly-tra-gia");
+    return (await panel.getByTestId("suggested-offer").innerText()).trim();
+  });
+  await step("Bấm 'Nhắn người bán' -> chat mở sẵn mức giá và lời nhắn", async () => {
+    const offer = (await bp.getByTestId("suggested-offer").innerText()).replace(/\D/g, "");
+    await bp.getByRole("button", { name: /Nhắn người bán với mức/ }).click();
+    await bp.waitForURL(/\/chat\/\d+/, { timeout: 20000 });
+    await bp.getByLabel("Giá đề nghị").waitFor();
+    await bp.waitForFunction((v) => document.querySelector("input[aria-label='Giá đề nghị']")?.value === v, offer, { timeout: 10000 });
+    const draft = await bp.getByLabel("Nội dung tin nhắn").inputValue();
+    if (!draft) throw new Error("ô tin nhắn trống");
+    await bp.getByText("Đang tải tin nhắn...").waitFor({ state: "detached", timeout: 15000 }).catch(() => {});
+    await shot(bp, "24-chat-dien-san-de-nghi");
+    return `đề nghị ${offer}đ, lời nhắn: ${draft.slice(0, 60)}…`;
+  });
+  await step("Người bán bấm 'Gợi ý giá bán (AI)' khi đăng tin", async () => {
+    await sp.goto(BASE + "/products/create", { waitUntil: "networkidle" });
+    await sp.getByPlaceholder(/Giáo trình Giải tích/).fill("Nồi cơm điện mini 1L");
+    await sp.locator("select").first().selectOption({ label: negotiable.categoryName });
+    await sp.getByRole("button", { name: /Gợi ý giá bán/ }).click();
+    await sp.getByRole("status").filter({ hasText: /món tương tự|Chưa có món/ }).waitFor({ timeout: 20000 });
+    await shot(sp, "25-goi-y-gia-ban");
+    const price = await sp.locator("input[type=number]").first().inputValue();
+    return price ? `giá điền sẵn ${price}đ` : "không có dữ liệu so sánh (giá để trống)";
+  });
+
   record(spIssues.length + bpIssues.length === 0, "Không có lỗi JS/API 5xx trong các luồng thao tác", [...spIssues, ...bpIssues].slice(0, 4).join(" | "));
   fs.writeFileSync(path.join(OUT, "ui_results.json"), JSON.stringify({ results, crawl }, null, 1));
   const passed = results.filter((r) => r.ok).length;

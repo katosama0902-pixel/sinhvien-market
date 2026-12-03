@@ -17,6 +17,7 @@ import {
   User,
 } from "lucide-react";
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
+import { PriceAdvisorPanel } from "@/components/flows/PriceAdvisorPanel";
 import { Button } from "@/components/ui/Button";
 import {
   getMarketplaceProduct,
@@ -344,6 +345,23 @@ function ProductDetailContent() {
               </Button>
             )}
           </div>
+
+          {user && user.role === "student" && product.type === "sale" && product.price !== null && product.price > 0 && (
+            <PriceAdvisorPanel
+              user={user}
+              productId={product.id}
+              onUseOffer={
+                product.sellerId === user.id
+                  ? undefined
+                  : async (offer, message) => {
+                      const conversation = await startConversation(user, product);
+                      const qs = new URLSearchParams({ offer: String(offer) });
+                      if (message) qs.set("msg", message);
+                      router.push(`/chat/${conversation.id}?${qs.toString()}`);
+                    }
+              }
+            />
+          )}
 
           {(product.type === "sale" ||
             (product.type === "auction" && product.currentPrice !== null)) &&

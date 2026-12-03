@@ -135,6 +135,19 @@ function ConversationContent() {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages.length]);
 
+  // Arriving from "Trợ lý trả giá AI": prefill the suggested offer and message once.
+  useEffect(() => {
+    const qs = new URLSearchParams(window.location.search);
+    const offer = qs.get("offer");
+    const msg = qs.get("msg");
+    if (!offer && !msg) return;
+    void Promise.resolve().then(() => {
+      if (offer && /^\d+$/.test(offer)) setOfferDraft(offer);
+      if (msg) setDraft(msg.slice(0, 1000));
+    });
+    window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
   // Only the buyer can make an offer (the API rejects it from the seller).
   const isSeller = conversation?.myRole === "seller";
 

@@ -99,6 +99,12 @@ class MarketplaceMatching extends Model
         return $row === null ? null : (int)$row['building_id'];
     }
 
+    public function buildingName(int $buildingId): ?string
+    {
+        $row = $this->queryOne('SELECT name FROM residence_buildings WHERE id = ?', [$buildingId]);
+        return $row === null ? null : (string)$row['name'];
+    }
+
     /** @return array{data:string, mime:string}|null */
     public function productImage(int $productId): ?array
     {

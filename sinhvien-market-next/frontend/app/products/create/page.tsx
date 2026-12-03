@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, PackagePlus } from "lucide-react";
+import { LoaderCircle, PackagePlus, Sparkles } from "lucide-react";
 import {
   FlowAlert,
   UserFlowApp,
@@ -11,7 +11,7 @@ import {
 import { useMainShell } from "@/components/layout/MainShell";
 import { Button } from "@/components/ui/Button";
 import { getMarketplaceCategories } from "@/lib/api/marketplace";
-import { createListing } from "@/lib/api/user-flows";
+import { createListing, getPriceAdvice, type PriceAdvice } from "@/lib/api/user-flows";
 import type { AdminCategory, ProductCondition, ProductType } from "@/lib/types/admin";
 
 const fieldClass =
@@ -37,6 +37,30 @@ function CreateListingContent() {
     stepMinutes: "10",
   });
   const [image, setImage] = useState<File | undefined>();
+  const [advice, setAdvice] = useState<PriceAdvice | null>(null);
+  const [adviceBusy, setAdviceBusy] = useState(false);
+  const [adviceError, setAdviceError] = useState("");
+
+  async function suggestPrice() {
+    if (!user) return;
+    setAdviceBusy(true);
+    setAdviceError("");
+    try {
+      const result = await getPriceAdvice(user, {
+        title: form.title.trim(),
+        categoryId: Number(form.categoryId),
+        condition: form.condition,
+      });
+      setAdvice(result);
+      if (result.suggestedListPrice !== null) {
+        setForm((current) => ({ ...current, price: String(result.suggestedListPrice) }));
+      }
+    } catch (cause) {
+      setAdviceError(cause instanceof Error ? cause.message : "Không lấy được gợi ý giá.");
+    } finally {
+      setAdviceBusy(false);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -200,20 +224,45 @@ function CreateListingContent() {
         </label>
 
         {form.type === "sale" && (
-          <label className="block text-sm font-bold text-fg">
-            Giá bán (VNĐ) *
-            <input
-              required
-              type="number"
-              min={1000}
-              step={1000}
-              className={fieldClass}
-              value={form.price}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, price: event.target.value }))
-              }
-            />
-          </label>
+          <div>
+            <label className="block text-sm font-bold text-fg">
+              Giá bán (VNĐ) *
+              <input
+                required
+                type="number"
+                min={1000}
+                step={1000}
+                className={fieldClass}
+                value={form.price}
+                onChange={(event) =>
+                  setForm((current) => ({ ...current, price: event.target.value }))
+                }
+              />
+            </label>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={adviceBusy || form.title.trim().length < 3 || !form.categoryId}
+                onClick={() => void suggestPrice()}
+              >
+                {adviceBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                Gợi ý giá bán (AI)
+              </Button>
+              {(form.title.trim().length < 3 || !form.categoryId) && (
+                <span className="text-xs text-muted">Nhập tiêu đề và chọn danh mục trước.</span>
+              )}
+            </div>
+            {adviceError && <p role="alert" className="mt-1 text-xs font-semibold text-rose-600">{adviceError}</p>}
+            {advice && (
+              <p role="status" className="mt-2 rounded-xl bg-primary/5 px-3 py-2 text-xs leading-5 text-muted">
+                {advice.fairRange && advice.suggestedListPrice !== null
+                  ? `Đã điền giá gợi ý ${advice.suggestedListPrice.toLocaleString("vi-VN")}đ (còn chỗ để người mua trả giá). Món tương tự đang được mua bán trong khoảng ${advice.fairRange.low.toLocaleString("vi-VN")}đ – ${advice.fairRange.high.toLocaleString("vi-VN")}đ. `
+                  : ""}
+                {advice.basis}
+              </p>
+            )}
+          </div>
         )}
 
         {form.type === "auction" && (

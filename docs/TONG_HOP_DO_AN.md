@@ -7,7 +7,7 @@
 - **Nhóm:** Lê Lương Đại Hợp (2380600761) · Nguyễn Bảo Trân (2380602295) — lớp 23DTHC1
 - **Ngành / chuyên ngành:** Công nghệ thông tin / Công nghệ phần mềm
 - **Thời gian:** 11/10/2026 – 03/01/2027 (12 tuần)
-- **Trạng thái (02/12/2026):** hệ thống hoàn thiện, đã gộp vào `main`; đang hoàn thiện báo cáo đồ án và chuẩn bị bảo vệ.
+- **Trạng thái (03/12/2026):** hệ thống hoàn thiện, đã gộp vào `main`; đang hoàn thiện báo cáo đồ án và chuẩn bị bảo vệ.
 
 ---
 
@@ -20,6 +20,7 @@ Một nền tảng web gồm 2 phân hệ, nối với nhau bằng dữ liệu l
 | **Sàn trao đổi** | Đăng tin (bán, trao đổi, đấu giá ngược) có kiểm duyệt AI; chat thời gian thực, trả giá; đặt mua COD/chuyển khoản VietQR; đánh giá người bán; báo cáo vi phạm; xu thưởng |
 | **Ký túc xá** | Hồ sơ lưu trú → hợp đồng → xếp giường → hóa đơn → thanh toán → trả phòng; yêu cầu sửa chữa có phân loại tự động; thông báo; cho thuê ki-ốt; trợ lý tra cứu nội quy |
 | **AI ghép nối** (điểm nghiên cứu) | Tìm bằng câu tự nhiên hoặc ảnh: Gemini Embedding 2 (chữ + ảnh cùng không gian) kết hợp BM25 tiếng Việt; ràng buộc cứng/mềm; lọc "gần tôi" theo tòa nhà lấy từ hợp đồng lưu trú; gợi ý nới điều kiện |
+| **Trợ lý trả giá AI** (bổ sung 03/12) | Khoảng giá hợp lý tính từ các món tương tự trên sàn (quy đổi theo tình trạng, ưu tiên giá đã bán); người mua nhận mức mở lời, mức tối đa, điều kiện chốt nhanh (cùng tòa KTX tự qua lấy, trả ngay, chốt 24h) và lời nhắn soạn sẵn (Gemini viết lại, giữ nguyên số tiền); người bán nhận giá gợi ý khi đăng tin |
 
 **Công nghệ:** Next.js 16 + React 19 (giao diện) · PHP 8.3 MVC (API) · MariaDB/MySQL · Gemini · Pusher. Có 4 vai trò: sinh viên, ban quản lý KTX, nhân viên kỹ thuật, quản trị viên.
 
@@ -52,9 +53,9 @@ Một nền tảng web gồm 2 phân hệ, nối với nhau bằng dữ liệu l
 
 | Hạng mục | Kết quả |
 |---|---|
-| Kiểm thử API đầu – cuối (11 nhóm, từ khách đến admin, bảo mật) | **260/260** |
-| Kịch bản trình duyệt (45 trang × 4 vai trò, màn hình 390px, XSS) | **25/25** |
-| PHPUnit / Vitest | **105/105** / **57/57** |
+| Kiểm thử API đầu – cuối (12 nhóm, từ khách đến admin, bảo mật) | **275/275** |
+| Kịch bản trình duyệt (45 trang × 4 vai trò, màn hình 390px, XSS, trợ lý trả giá) | **28/28** |
+| PHPUnit / Vitest | **113/113** / **57/57** |
 | Chat thời gian thực | tin đến sau ~0,6–0,7 s, kênh private theo người dùng |
 | Lỗi tìm thấy khi kiểm thử W10–11 | 8, đã sửa hết; đáng chú ý: chốt giá chat không kiểm tra hội thoại (lỗ hổng quyền), đặt mua bỏ qua giá đã thỏa thuận |
 

@@ -657,14 +657,14 @@ function ProfileContent() {
                   <div>
                     <h2 className="font-extrabold text-fg">Lịch sử đăng nhập</h2>
                     <p className="mt-1 text-xs text-muted">
-                      Dữ liệu mẫu để xem trước giao diện mock
+                      15 lần đăng nhập gần nhất của tài khoản
                     </p>
                   </div>
                   <Clock3 className="h-5 w-5 text-primary" />
                 </div>
                 {profile.loginHistory.length === 0 ? (
                   <p className="p-5 text-sm text-muted">
-                    Chưa có dữ liệu phiên đăng nhập trong bản xem thử.
+                    Chưa có lịch sử đăng nhập.
                   </p>
                 ) : (
                   <div className="divide-y divide-border">

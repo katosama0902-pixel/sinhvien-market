@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
@@ -229,8 +229,13 @@ function ProductCard({
   );
 }
 
+const noopSubscribe = () => () => {};
+
 function ProductsCatalogInner() {
   const { user, loadingUser } = useMainShell();
+  // false during SSR and the hydration pass, true afterwards: user-dependent controls are
+  // rendered only once hydrated, so server and client markup always match.
+  const hydrated = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const searchParams = useSearchParams();
   const initialQ = searchParams.get("q") ?? "";
   const initialCat = Number(searchParams.get("category") ?? "0") || 0;
@@ -258,6 +263,8 @@ function ProductsCatalogInner() {
   const [smart, setSmart] = useState<SmartSearchResponse | null>(null);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
+  // Bumped on every explicit search so the same query can be retried after an error.
+  const [searchNonce, setSearchNonce] = useState(0);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const smartActive = smartEnabled && (activeQuery.length >= 2 || imageDataUrl !== null);
@@ -319,7 +326,7 @@ function ProductsCatalogInner() {
     };
     // currentInput() reads exactly these values.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [smartActive, activeQuery, imageDataUrl, categoryId, conditionFilter, priceMax, typeFilter, flexible, nearMe]);
+  }, [smartActive, activeQuery, imageDataUrl, categoryId, conditionFilter, priceMax, typeFilter, flexible, nearMe, searchNonce]);
 
   // Classic browsing (no query): the moderated product list.
   useEffect(() => {
@@ -403,6 +410,7 @@ function ProductsCatalogInner() {
     event?.preventDefault();
     setNotice("");
     setActiveQuery(keyword.trim());
+    setSearchNonce((n) => n + 1);
   }
 
   async function pickImage(file: File | undefined) {
@@ -647,7 +655,7 @@ function ProductsCatalogInner() {
                         name="condition"
                         checked={conditionFilter === opt.value}
                         onChange={() => setConditionFilter(opt.value)}
-                        className="h-4 w-4 accent-indigo-600"
+                        className="h-4 w-4 accent-blue-600"
                       />
                       <span>{opt.label}</span>
                     </label>
@@ -657,7 +665,7 @@ function ProductsCatalogInner() {
 
               <div>
                 <span className="mb-1.5 block text-xs font-bold tracking-wide text-muted uppercase">
-                  {smartActive ? "Giá (VNĐ) — tối đa là ngân sách" : "Khoảng giá (VNĐ)"}
+                  {smartActive ? "Giá (VNĐ) — “Đến” là ngân sách tối đa" : "Khoảng giá (VNĐ)"}
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   <input
@@ -686,13 +694,13 @@ function ProductsCatalogInner() {
 
               {smartEnabled && (
                 <div className="space-y-2 border-t border-border pt-4 text-sm">
-                  {user && (
+                  {hydrated && user && (
                     <label className="flex cursor-pointer items-start gap-2 text-fg">
                       <input
                         type="checkbox"
                         checked={nearMe}
                         onChange={(e) => setNearMe(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 accent-indigo-600"
+                        className="mt-0.5 h-4 w-4 accent-blue-600"
                         data-testid="filter-near-me"
                       />
                       <span>
@@ -708,7 +716,7 @@ function ProductsCatalogInner() {
                       type="checkbox"
                       checked={flexible}
                       onChange={(e) => setFlexible(e.target.checked)}
-                      className="mt-0.5 h-4 w-4 accent-indigo-600"
+                      className="mt-0.5 h-4 w-4 accent-blue-600"
                       data-testid="filter-flexible"
                     />
                     <span>

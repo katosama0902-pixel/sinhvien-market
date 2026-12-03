@@ -216,6 +216,9 @@ class GoogleAuthController extends Controller
         // New session id after authentication (prevents session fixation).
         session_regenerate_id(true);
         // Ghi session đăng nhập (giống AuthController::login)
+        // Each login gets its own token; any older session of this account is signed out.
+        $_SESSION['session_token'] = bin2hex(random_bytes(16));
+        $userModel->setSessionToken((int)$user['id'], $_SESSION['session_token']);
         $_SESSION['user'] = [
             'id'                  => $user['id'],
             'name'                => $user['name'],

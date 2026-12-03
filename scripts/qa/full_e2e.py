@@ -651,6 +651,120 @@ cmp_ = check("So sánh mô hình AI trên 1 truy vấn", admin.call("POST", "/ap
 check("Xuất dữ liệu (CSV)", admin.call("GET", "/api/admin/export?type=users"), (200, 422))
 check("Admin gán vai trò quản lý KTX: danh sách vai trò", admin.call("GET", "/api/admin/roles"), 200)
 
+# ================================================================ R. Hồi quy báo cáo QA 03/12/2026 (Trân)
+section("R. Hồi quy báo cáo QA 03/12 (BUG-02…BUG-25)")
+check("Đăng nhập lại tài khoản thứ ba (phiên cũ đã bị thay ở nhóm J)", other.login(OTHER["email"], TEST_PW), 200)
+r_cat = cats[0]["id"]
+r_base = {"title": f"Tin hồi quy QA{RUN}", "description": "Mô tả đủ dài để qua kiểm tra độ dài tối thiểu.",
+          "category_id": r_cat, "type": "sale", "condition": "used"}
+r_live = []
+for page in range(1, 5):
+    chunk = items(guest.call("GET", f"/api/marketplace/products?limit=50&page={page}")[1].get("data"))
+    r_live += chunk
+    if len(chunk) < 50:
+        break
+r_foreign = [p for p in r_live if p.get("type") == "sale" and p.get("sellerId") not in (seller_id, buyer_id, other_id) and (p.get("price") or 0) > 0]
+# BUG-02: MoMo giữ hàng như các phương thức khác
+if r_foreign:
+    momo_p = r_foreign[0]
+    check("BUG-02 Đặt MoMo lần 1", buyer.call("POST", "/api/user/transactions/checkout", {"productId": momo_p["id"], "type": "sale", "paymentMethod": "momo", "shippingAddress": "Phòng A305 KTX khu A"}), 201)
+    check("BUG-02 Người thứ hai đặt MoMo cùng món -> 409", other.call("POST", "/api/user/transactions/checkout", {"productId": momo_p["id"], "type": "sale", "paymentMethod": "momo", "shippingAddress": "Phòng C101 KTX khu C"}), 409)
+    record(sql(f"SELECT COUNT(*) FROM transactions WHERE product_id={momo_p['id']} AND order_status='pending'")[0][0] == "1", "BUG-02 Chỉ có 1 đơn chờ cho món đó", "ok")
+# BUG-04 / BUG-10: giá & mô tả
+for label, price, code in [("thập phân 12345.67", "12345.67", 422), ("quá lớn 99.999.999.999.999", "99999999999999", 422), ("dưới 1.000đ", "500", 422), ("định dạng 150.000", "150.000", 201)]:
+    st, js = seller.call("POST", "/api/user/products", {**r_base, "price": price}, files={})
+    check(f"BUG-04 Giá {label} -> {code}", (st, js), code)
+    if st == 201:
+        record(sql(f"SELECT price FROM products WHERE id={js['data']['id']}")[0][0] == "150000", "BUG-04 150.000 lưu đúng 150000đ", "ok")
+check("BUG-04 Đấu giá giá khởi điểm quá lớn -> 422", seller.call("POST", "/api/user/products", {**r_base, "type": "auction", "start_price": "99999999999999", "floor_price": "1000", "decrease_amount": "1000", "step_minutes": "10"}, files={}), 422)
+check("BUG-10 Mô tả 100.000 ký tự -> 422", seller.call("POST", "/api/user/products", {**r_base, "price": "50000", "description": "x" * 100000}, files={}), 422)
+check("Tin có thẻ HTML bị từ chối -> 422", seller.call("POST", "/api/user/products", {**r_base, "price": "50000", "title": f"<img src=x onerror=alert(1)> Quạt QA{RUN}"}, files={}), 422)
+check("Dấu < thông thường vẫn đăng được", seller.call("POST", "/api/user/products", {**r_base, "price": "50000", "description": f"Pin còn tốt, giá < 50k nếu lấy ngay. Mã {RUN}"}, files={}), 201)
+check("BUG-10 Mô tả đúng 5.000 ký tự vẫn đăng được", seller.call("POST", "/api/user/products", {**r_base, "price": "50000", "description": "y" * 5000}, files={}), 201)
+# BUG-06: ảnh hỏng
+broken = b"GIF89a" + b"\x00" * 40
+check("BUG-06 Đăng tin với ảnh GIF hỏng -> 422", seller.call("POST", "/api/user/products", {**r_base, "price": "50000"}, files={"image": ("x.gif", broken, "image/gif")}), 422)
+check("BUG-06 Avatar ảnh hỏng -> 422", seller.call("POST", "/api/profile/avatar", {}, files={"avatar": ("x.gif", broken, "image/gif")}), 422)
+check("BUG-06 Avatar ảnh JPEG hợp lệ vẫn được", seller.call("POST", "/api/profile/avatar", {}, files={"avatar": ("a.jpg", img, "image/jpeg")}), 200)
+# BUG-05 / BUG-07: chat
+if len(r_foreign) > 1:
+    rc = check("Mở hội thoại cho kiểm thử chat", other.call("POST", "/api/user/conversations", {"productId": r_foreign[1]["id"]}), (200, 201)) or {}
+    check("BUG-05 Trả giá 999.999.999.999đ -> 422", other.call("POST", "/api/chat/offer", {"conversation_id": rc.get("id"), "offer_price": 999999999999}), 422)
+    check("BUG-05 Trả giá cao hơn giá niêm yết -> 422", other.call("POST", "/api/chat/offer", {"conversation_id": rc.get("id"), "offer_price": int(r_foreign[1]["price"]) + 1000}), 422)
+    check("BUG-05 Trả giá dưới 1.000đ -> 422", other.call("POST", "/api/chat/offer", {"conversation_id": rc.get("id"), "offer_price": 500}), 422)
+    check("BUG-05 Trả giá hợp lệ vẫn gửi được", other.call("POST", "/api/chat/offer", {"conversation_id": rc.get("id"), "offer_price": max(1000, int(r_foreign[1]["price"]) // 2 // 1000 * 1000)}), 200)
+    special = "Sách A & B giá < 50k nha 'ok' \"test\""
+    check("BUG-07 Gửi tin có ký tự đặc biệt", other.call("POST", "/api/chat/send", {"conversation_id": rc.get("id"), "body": special}), 200)
+    polled = other.call("GET", f"/api/chat/poll?conv_id={rc.get('id')}&after_id=0")[1]
+    bodies = [m.get("body") for m in ((polled.get("data") or {}).get("messages") or polled.get("messages") or [])]
+    record(special in bodies, "BUG-07 Tin nhắn trả về đúng nguyên văn (không &amp;/&#039;)", "ok" if special in bodies else str(bodies[-2:])[:150])
+check("BUG-18 Poll thiếu conv_id -> 400", other.call("GET", "/api/chat/poll"), 400)
+# BUG-08: giveaway
+check("BUG-08 Giveaway hạn trong quá khứ -> 422", admin.call("POST", "/api/admin/giveaways", {"title": f"QA quá hạn {RUN}", "description": "x", "endTime": "2020-01-01T00:00"}), 422)
+gw = check("BUG-08 Giveaway hạn 20:00 ngày mai (giờ VN)", admin.call("POST", "/api/admin/giveaways", {"title": f"QA giờ VN {RUN}", "description": "x", "endTime": (TODAY + dt.timedelta(days=1)).isoformat() + "T20:00"}), 201) or {}
+gw_end = ((gw.get("giveaway") or {}).get("endTime") or "")
+record(gw_end.endswith("20:00:00"), "BUG-08 Giờ lưu đúng 20:00 như đã nhập", gw_end)
+gw2 = check("BUG-08 Gửi giờ dạng UTC (…T13:00:00Z) được đổi sang giờ VN", admin.call("POST", "/api/admin/giveaways", {"title": f"QA UTC {RUN}", "description": "x", "endTime": (TODAY + dt.timedelta(days=2)).isoformat() + "T13:00:00.000Z"}), 201) or {}
+record(((gw2.get("giveaway") or {}).get("endTime") or "").endswith("20:00:00"), "BUG-08 13:00Z = 20:00 giờ VN", ((gw2.get("giveaway") or {}).get("endTime") or ""))
+# BUG-11: URL ảnh tương đối
+r_urls = [p["imageUrl"] for p in r_live if p.get("imageUrl")]
+record(r_urls and all(u.startswith("/") for u in r_urls), "BUG-11 URL ảnh sản phẩm là đường dẫn tương đối", r_urls[0] if r_urls else "-")
+ss = buyer.call("POST", "/api/marketplace/smart-search", {"description": "nồi cơm điện", "limit": 5})[1].get("data") or {}
+record(all((x.get("imageUrl") or "/").startswith("/") for x in ss.get("results") or []), "BUG-11 URL ảnh trong tìm kiếm AI là tương đối", "ok")
+# BUG-17
+check("BUG-17 Gợi ý giá với danh mục không tồn tại -> 422", buyer.call("POST", "/api/marketplace/price-advice", {"title": "Quạt bàn", "categoryId": 99999, "condition": "used"}), 422)
+# BUG-20: banner
+png_ok = "data:image/jpeg;base64," + base64.b64encode(img).decode()
+for bad in ["javascript:alert(1)", "data:text/html,abc", "//evil.example.com/x", "vbscript:x"]:
+    check(f"BUG-20 Banner link '{bad[:22]}' -> 422", admin.call("POST", "/api/admin/banners", {"title": "QA banner", "link": bad, "imageUrl": png_ok, "displayOrder": 9, "isActive": False}), 422)
+check("BUG-20 Banner link nội bộ /products được", admin.call("POST", "/api/admin/banners", {"title": "QA banner nội bộ", "link": "/products", "imageUrl": png_ok, "displayOrder": 9, "isActive": False}), 201)
+check("BUG-20 Banner link https được", admin.call("POST", "/api/admin/banners", {"title": "QA banner ngoài", "link": "https://hutech.edu.vn", "imageUrl": png_ok, "displayOrder": 9, "isActive": False}), 201)
+# BUG-22: CSV
+sql(f"UPDATE users SET name = CONCAT('=1+1 ', name) WHERE id = {other_id}")
+csv = admin.call("GET", "/api/admin/export?type=users")[1].get("data", {}).get("content", "")
+record("'=1+1" in csv and ",=1+1" not in csv, "BUG-22 Ô bắt đầu bằng '=' được thêm dấu ' khi xuất CSV", "ok" if "'=1+1" in csv else csv[:120])
+sql(f"UPDATE users SET name = SUBSTRING(name, 6) WHERE id = {other_id} AND name LIKE '=1+1 %'")
+# BUG-23: hồ sơ
+check("BUG-23 Mã SV 50 ký tự -> 422", buyer.call("PUT", "/api/profile/me", {"name": BUYER["name"], "phone": "0912345678", "studentId": "S" * 50}), 422)
+pf = check("BUG-23 Lưu hồ sơ hợp lệ", buyer.call("PUT", "/api/profile/me", {"name": BUYER["name"], "phone": "0912345678"}), 200) or {}
+record(len(pf.get("loginHistory") or []) > 0, "BUG-23 Lưu hồ sơ không xóa Lịch sử đăng nhập", f"{len(pf.get('loginHistory') or [])} bản ghi")
+# BUG-24: link thông báo trúng giải
+if gw.get("giveaway", {}).get("id"):
+    gid = gw["giveaway"]["id"]
+    sql(f"INSERT IGNORE INTO giveaway_participants (giveaway_id, user_id) VALUES ({gid}, {buyer_id})")
+    check("BUG-24 Quay thưởng", admin.call("POST", f"/api/admin/giveaways/{gid}/spin", {"winnerId": buyer_id}), 200)
+    link = (sql(f"SELECT link FROM notifications WHERE user_id={buyer_id} AND type='giveaway_win' ORDER BY id DESC LIMIT 1") or [["?"]])[0][0]
+    record(link == "/#giveaway", "BUG-24 Thông báo trỏ tới /#giveaway (trang có thật)", link)
+# BUG-25: ngân hàng
+check("BUG-25 Mã ngân hàng sai định dạng -> 422", buyer.call("POST", "/api/profile/bank", {"bankName": "VCB", "bankCode": "NOT_A_CODE!!!", "accountNo": "0123456789", "accountName": "X"}), 422)
+check("BUG-25 Số tài khoản có chữ -> 422", buyer.call("POST", "/api/profile/bank", {"bankName": "VCB", "bankCode": "VCB", "accountNo": "abc-xyz-invalid", "accountName": "X"}), 422)
+check("BUG-25 Số tài khoản 50 chữ số -> 422", buyer.call("POST", "/api/profile/bank", {"bankName": "VCB", "bankCode": "VCB", "accountNo": "1" * 50, "accountName": "X"}), 422)
+check("BUG-25 Tài khoản hợp lệ vẫn lưu được", buyer.call("POST", "/api/profile/bank", {"bankName": "Vietcombank", "bankCode": "VCB", "accountNo": "0123456789", "accountName": "NGUYEN THU TRANG"}), 200)
+# BUG-21: giới hạn trả lời câu hỏi bảo mật xuyên phiên + thu hồi phiên khi đặt lại mật khẩu
+victim = ACCOUNTS["u19"]
+vc = Client("victim")
+check("BUG-21 Tài khoản thử đăng nhập", vc.login(victim["email"], TEST_PW), 200)
+check("BUG-21 Đặt câu hỏi bảo mật", vc.call("POST", "/api/profile/security-question", {"securityQuestion": "q1", "securityAnswer": "meo"}), 200)
+codes21 = []
+for i in range(7):
+    fc = Client("fp"); fc.refresh_csrf()
+    codes21.append(fc.call("POST", "/api/auth/password/forgot/answer", {"email": victim["email"], "securityAnswer": f"sai{i}"})[0])
+record(429 in codes21[5:], "BUG-21 Trả lời sai quá 5 lần (mỗi lần phiên mới) -> 429", ",".join(map(str, codes21)))
+sql(f"DELETE FROM api_rate_limits WHERE bucket LIKE 'reset_answer%'")
+fc = Client("fp"); fc.refresh_csrf()
+fc.call("POST", "/api/auth/password/forgot/answer", {"email": victim["email"], "securityAnswer": "meo"})  # đúng: tạo mã đặt lại (thư có thể không gửi được ở local)
+token21 = (sql(f"SELECT otp_code FROM users WHERE email='{victim['email']}'") or [[""]])[0][0]
+newpw = "Reset@" + RUN
+check("BUG-21 Đặt lại mật khẩu bằng mã", fc.call("POST", "/api/auth/password/reset", {"email": victim["email"], "token": token21, "password": newpw, "passwordConfirm": newpw}), 200)
+check("BUG-21 Phiên cũ mất quyền sau khi đặt lại mật khẩu", vc.call("GET", "/api/user/transactions"), 401)
+check("BUG-21 Phiên cũ không 'chiếm' lại được ở API khác", vc.call("GET", "/api/residence/applications"), 401)
+check("BUG-21 Đăng nhập lại bằng mật khẩu mới", Client("x").login(victim["email"], newpw), 200)
+# Lưu ý vận hành 1: khóa đăng nhập theo (IP + email)
+for i in range(6):
+    Client("bf").login(victim["email"], "sai-mat-khau")
+check("Khóa theo (IP+email): email bị dò -> 429", Client("x").login(victim["email"], newpw), 429)
+check("Khóa theo (IP+email): người khác cùng IP vẫn đăng nhập được", Client("x").login(OTHER["email"], TEST_PW), 200)
+
 # ================================================================ K. Bảo mật
 section("K. Bảo mật")
 check("Sinh viên vào dashboard admin -> 403", buyer.call("GET", "/api/admin/dashboard"), (401, 403))

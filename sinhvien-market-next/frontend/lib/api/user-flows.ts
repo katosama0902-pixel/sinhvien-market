@@ -331,6 +331,9 @@ export async function createListing(
     return apiRequest<UserListing>("/user/products", {
       method: "POST",
       body,
+      // The server runs AI moderation before answering; it may take up to 60 s
+      // when Gemini is busy. Aborting earlier would hide a listing that was created.
+      timeoutMs: 70_000,
     });
   }
   requireMock();

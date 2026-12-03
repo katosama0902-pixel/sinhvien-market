@@ -82,8 +82,11 @@ abstract class Controller
         if (PostResponseJson::isActive()) {
             PostResponseJson::flush();
         }
+        // Release the session lock before the slow task (AI reply, Pusher) runs.
+        // Apache mod_php has no fastcgi_finish_request, and a held lock stalls every
+        // other request of this user (chat poll, page loads) until the task ends.
+        @session_write_close();
         if (function_exists('fastcgi_finish_request')) {
-            @session_write_close();
             @fastcgi_finish_request();
         } else {
             @ob_flush(); @flush();

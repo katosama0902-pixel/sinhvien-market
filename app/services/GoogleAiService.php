@@ -30,8 +30,8 @@ class GoogleAiService
     /**
      * Same request, but returns null on any failure so callers can decide not
      * to show anything (e.g. never post a fake "AI is down" chat message).
-     * Background callers can afford a longer per-model timeout than the
-     * 10 s used for requests a user is waiting on.
+     * $timeoutSeconds is the total budget for all fallback models. Background
+     * callers can afford more than the 10 s used for requests a user waits on.
      */
     public static function tryAsk(string $prompt, int $timeoutSeconds = 10): ?string
     {
@@ -40,13 +40,7 @@ class GoogleAiService
             return null;
         }
 
-        foreach (self::models() as $model) {
-            $answer = self::request($model, [['text' => $prompt]], $apiKey, $timeoutSeconds, 0.7);
-            if ($answer !== null) {
-                return $answer;
-            }
-        }
-        return null;
+        return self::firstAnswer([['text' => $prompt]], $apiKey, $timeoutSeconds, 0.7);
     }
 
     /**
@@ -64,8 +58,26 @@ class GoogleAiService
         if ($imageBytes !== null && $imageBytes !== '' && $mime !== null) {
             $parts[] = ['inline_data' => ['mime_type' => $mime, 'data' => base64_encode($imageBytes)]];
         }
+        return self::firstAnswer($parts, $apiKey, $timeoutSeconds, $temperature);
+    }
+
+    /**
+     * Tries the models in order within ONE time budget. The budget covers the
+     * whole fallback chain, so an overloaded Gemini can never push a request a
+     * user is waiting on past PHP's max_execution_time (it used to be per model:
+     * 2 x 20 s on a 30 s limit = HTTP 500 when posting a listing).
+     *
+     * @param list<array<string, mixed>> $parts
+     */
+    private static function firstAnswer(array $parts, string $apiKey, int $budgetSeconds, float $temperature): ?string
+    {
+        $deadline = microtime(true) + max(1, $budgetSeconds);
         foreach (self::models() as $model) {
-            $answer = self::request($model, $parts, $apiKey, $timeoutSeconds, $temperature);
+            $left = (int)floor($deadline - microtime(true));
+            if ($left < 3) {
+                break; // not enough time left for a useful answer
+            }
+            $answer = self::request($model, $parts, $apiKey, $left, $temperature);
             if ($answer !== null) {
                 return $answer;
             }

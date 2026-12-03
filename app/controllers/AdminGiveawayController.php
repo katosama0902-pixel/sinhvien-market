@@ -148,7 +148,7 @@ class AdminGiveawayController extends Controller
             
             if ($winner && $giveaway) {
                 // Sử dụng hàm notify tùy chỉnh cho Giveaway (nếu chưa có thì tạm dùng notify qua Mailer trực tiếp ở đây)
-                $link = rtrim($_ENV['APP_URL'] ?? '', '/') . '/giveaways';
+                $link = rtrim((string)($_ENV['NEXT_APP_URL'] ?? ($_ENV['APP_URL'] ?? '')), '/') . '/#giveaway';
                 (new \App\Models\Notification())->create(
                     $winnerId,
                     'giveaway_win',

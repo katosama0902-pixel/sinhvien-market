@@ -130,6 +130,11 @@ class BuyerRequestApiController extends ApiController
         if ($sessionToken !== '' && $databaseToken !== '' && !hash_equals($databaseToken, $sessionToken)) {
             $this->unauthorized('Phiên đăng nhập đã bị thay thế.');
         }
+        if ($sessionToken === '' && $databaseToken !== '') {
+            // A session without a token cannot take over an account that already has one
+            // (e.g. a session left over from before a password reset).
+            $this->unauthorized('Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại.');
+        }
         if ($sessionToken === '') {
             $sessionToken = bin2hex(random_bytes(16));
             $_SESSION['session_token'] = $sessionToken;

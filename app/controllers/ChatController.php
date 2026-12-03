@@ -165,7 +165,7 @@ class ChatController extends Controller
             'success' => true,
             'data'    => [
                 'message_id' => $msgId,
-                'body'       => htmlspecialchars($body, ENT_QUOTES, 'UTF-8'),
+                'body'       => $body,
                 'sender'     => $user['name'],
                 'time'       => date('H:i'),
             ],
@@ -182,7 +182,7 @@ class ChatController extends Controller
             $pusher = new \App\Services\PusherService();
             $pusher->trigger(\App\Services\PusherService::userChannel((int)$receiverId), 'new_message', [
                 'id'          => $msgId,
-                'body'        => htmlspecialchars($body, ENT_QUOTES, 'UTF-8'),
+                'body'        => $body,
                 'msg_type'    => 'text',
                 'sender_name' => $user['name'],
                 'sender_id'   => $user['id'],
@@ -233,7 +233,7 @@ class ChatController extends Controller
                             $aiMsgId = $this->msgModel->send($convId, $conv['seller_id'], $aiText);
                             $pusher->trigger(\App\Services\PusherService::userChannel((int)$user['id']), 'new_message', [
                                 'id'          => $aiMsgId,
-                                'body'        => htmlspecialchars($aiText, ENT_QUOTES, 'UTF-8'),
+                                'body'        => $aiText,
                                 'msg_type'    => 'text',
                                 'sender_name' => 'AI Assistant',
                                 'sender_id'   => $conv['seller_id'],
@@ -257,10 +257,11 @@ class ChatController extends Controller
         $user   = $this->currentUser();
         $input  = $this->requestData();
         $convId = (int)($input['conversation_id'] ?? 0);
-        $price  = (int)($input['offer_price'] ?? 0);
+        $rawPrice = $input['offer_price'] ?? null;
+        $price = filter_var($rawPrice, FILTER_VALIDATE_INT);
 
-        if ($convId <= 0 || $price <= 0) {
-            $this->json(['success' => false, 'message' => 'Giá trả phải lớn hơn 0.'], 400);
+        if ($convId <= 0 || $price === false || $price < 1000 || $price > 1000000000) {
+            $this->json(['success' => false, 'message' => 'Giá đề nghị phải là số nguyên từ 1.000đ đến 1.000.000.000đ.'], 422);
             return;
         }
         $conv = $this->convModel->findByIdForUser($convId, $user['id']);
@@ -273,6 +274,13 @@ class ChatController extends Controller
         if ((int)$conv['buyer_id'] !== (int)$user['id']) {
             $this->json(['success' => false, 'message' => 'Chỉ người mua mới được gửi đề nghị.'], 400);
             return; // BUG-009 fix
+        }
+        // An offer above the asking price makes no sense for a sale listing.
+        $listing = (new Product())->findById((int)$conv['product_id']);
+        $asking = ($listing['type'] ?? '') === 'sale' ? (int)($listing['price'] ?? 0) : 0;
+        if ($asking > 0 && $price > $asking) {
+            $this->json(['success' => false, 'message' => 'Giá đề nghị không được cao hơn giá niêm yết (' . number_format($asking, 0, ',', '.') . 'đ).'], 422);
+            return;
         }
 
         $msgId = $this->msgModel->sendOffer($convId, $user['id'], $price);
@@ -332,7 +340,7 @@ class ChatController extends Controller
         $receiverId = (int)$conv['buyer_id'];
         (new \App\Services\PusherService())->trigger(\App\Services\PusherService::userChannel((int)$receiverId), 'new_message', [
             'id'          => $newMsgId,
-            'body'        => htmlspecialchars($replyText, ENT_QUOTES, 'UTF-8'),
+            'body'        => $replyText,
             'msg_type'    => 'text',
             'sender_name' => $user['name'],
             'sender_id'   => $user['id'],
@@ -356,8 +364,8 @@ class ChatController extends Controller
         $afterId = (int)($_GET['after_id'] ?? 0);
 
         if ($convId <= 0) {
-            $this->json(['messages' => []]);
-            return; // BUG-008 fix
+            $this->json(['success' => false, 'message' => 'Thiếu tham số conv_id.', 'messages' => []], 400);
+            return;
         }
 
         // Kiểm tra quyền
@@ -374,7 +382,7 @@ class ChatController extends Controller
 
         $formatted = array_map(fn($m) => [
             'id'          => $m['id'],
-            'body'        => htmlspecialchars($m['body'], ENT_QUOTES, 'UTF-8'),
+            'body'        => (string)$m['body'], // plain text: the client escapes on render
             'msg_type'    => $m['msg_type'] ?? 'text',
             'type'        => $m['msg_type'] ?? 'text',
             'offer_price' => $m['offer_price'] ?? null,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
 import { Building2, LoaderCircle, LocateFixed, MapPin, ShieldCheck, ShoppingBag } from "lucide-react";
 import { FlowAlert, UserFlowApp, UserFlowLayout } from "@/components/flows/FlowFrame";
@@ -22,21 +22,42 @@ function NearbyContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [needsLocation, setNeedsLocation] = useState(false);
+  // Only the latest request may update the page: a slow answer for an older radius is dropped.
+  const requestSeq = useRef(0);
+  const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const load = useCallback(async (r: number, pos: Coordinates | null) => {
+    const seq = ++requestSeq.current;
     setLoading(true);
     setError("");
     setNeedsLocation(false);
     try {
-      setResult(await getNearby(r, pos));
+      const data = await getNearby(r, pos);
+      if (seq === requestSeq.current) setResult(data);
     } catch (cause) {
+      if (seq !== requestSeq.current) return;
       if (cause instanceof ApiError && cause.code === "NO_LOCATION") setNeedsLocation(true);
       setError(cause instanceof Error ? cause.message : "Không tải được danh sách.");
       setResult(null);
     } finally {
-      setLoading(false);
+      if (seq === requestSeq.current) setLoading(false);
     }
   }, []);
+
+  // WAI-ARIA radio group: arrow keys move focus and selection, Home/End jump to the ends.
+  function onRadioKey(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const last = RADII.length - 1;
+    const next =
+      event.key === "ArrowRight" || event.key === "ArrowDown" ? (index === last ? 0 : index + 1)
+      : event.key === "ArrowLeft" || event.key === "ArrowUp" ? (index === 0 ? last : index - 1)
+      : event.key === "Home" ? 0
+      : event.key === "End" ? last
+      : null;
+    if (next === null) return;
+    event.preventDefault();
+    setRadius(RADII[next]);
+    radioRefs.current[next]?.focus();
+  }
 
   useEffect(() => {
     if (loadingUser || !user) return;
@@ -59,12 +80,17 @@ function NearbyContent() {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-surface p-4">
         <div className="flex flex-wrap items-center gap-2" role="radiogroup" aria-label="Bán kính">
           <span className="text-xs font-bold text-muted">Bán kính</span>
-          {RADII.map((r) => (
+          {RADII.map((r, index) => (
             <button
               key={r}
+              ref={(el) => {
+                radioRefs.current[index] = el;
+              }}
               type="button"
               role="radio"
               aria-checked={radius === r}
+              tabIndex={radius === r ? 0 : -1}
+              onKeyDown={(event) => onRadioKey(event, index)}
               onClick={() => setRadius(r)}
               className={`rounded-full px-3.5 py-1.5 text-sm font-bold transition ${
                 radius === r ? "bg-primary text-white" : "bg-surface-2 text-fg hover:bg-primary/10"

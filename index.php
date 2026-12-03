@@ -1,4 +1,7 @@
 <?php
+
+// Campus time for every date() call, whatever php.ini says (MySQL NOW() is local time too).
+date_default_timezone_set('Asia/Ho_Chi_Minh');
 /**
  * Front Controller - Điểm vào duy nhất của ứng dụng
  * Mọi request đều được .htaccess chuyển về đây

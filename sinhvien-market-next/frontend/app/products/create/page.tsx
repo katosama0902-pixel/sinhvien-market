@@ -231,6 +231,7 @@ function CreateListingContent() {
                 required
                 type="number"
                 min={1000}
+                max={1000000000}
                 step={1000}
                 className={fieldClass}
                 value={form.price}
@@ -281,6 +282,7 @@ function CreateListingContent() {
                   required
                   type="number"
                   min={key === "stepMinutes" ? 1 : 1000}
+                  max={key === "stepMinutes" ? 10080 : 1000000000}
                   step={key === "stepMinutes" ? 1 : 1000}
                   className={fieldClass}
                   value={form[key]}

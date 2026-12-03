@@ -460,7 +460,7 @@ function FinanceAdminContent() {
                     </span>
                   </p>
                   <p className="mt-0.5 text-xs text-muted">
-                    Phương thức: {payment.method} · Số tiền:{" "}
+                    Phương thức: {({ bank_transfer: "Chuyển khoản", cash: "Tiền mặt", other: "Khác" } as Record<string, string>)[payment.method] ?? payment.method} · Số tiền:{" "}
                     <strong className="text-fg">{money(payment.amount)}</strong>
                     {payment.reference
                       ? ` · Mã GD: ${payment.reference}`

@@ -54,10 +54,11 @@ Một nền tảng web gồm 2 phân hệ, nối với nhau bằng dữ liệu l
 
 | Hạng mục | Kết quả |
 |---|---|
-| Kiểm thử API đầu – cuối (14 nhóm, từ khách đến admin, bảo mật, kiểm duyệt ảnh, bán kính & điểm hẹn) | **320/320** |
-| Kịch bản trình duyệt (45 trang × 4 vai trò, màn hình 390px, XSS, trợ lý trả giá, bán kính & điểm hẹn) | **32/32** |
-| PHPUnit / Vitest | **127/127** / **57/57** |
+| Kiểm thử API đầu – cuối (14 nhóm, từ khách đến admin, bảo mật, kiểm duyệt ảnh, bán kính & điểm hẹn) | **378/378** (4 vòng liên tiếp đạt 100%, 03/12) |
+| Kịch bản trình duyệt (45 trang × 4 vai trò, màn hình 390px, XSS, trợ lý trả giá, bán kính & điểm hẹn) | **42/42** |
+| PHPUnit / Vitest | **130/130** / **57/57** |
 | Chat thời gian thực | tin đến sau ~0,6–0,7 s, kênh private theo người dùng |
+| Báo cáo QA của Trân 03/12 | 25 mục: 22 lỗi đã sửa, 1 không phải lỗi, 2 cần nhóm quyết định; tìm thêm 6 lỗi, đã sửa ([phản hồi](./bao-cao-ky-thuat/PHAN_HOI_QA_03-12.md)) |
 | Lỗi tìm thấy khi kiểm thử W10–11 | 8, đã sửa hết; đáng chú ý: chốt giá chat không kiểm tra hội thoại (lỗ hổng quyền), đặt mua bỏ qua giá đã thỏa thuận |
 
 **Dữ liệu demo:** 26 tài khoản, 111 tin đăng (73 tin có ảnh giấy phép tự do), dữ liệu KTX đủ trạng thái (12 hóa đơn, 6 phiếu sửa chữa, 3 ki-ốt, hồ sơ chờ duyệt, giường trống).

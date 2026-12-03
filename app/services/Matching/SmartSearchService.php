@@ -373,7 +373,7 @@ class SmartSearchService
             'sellerVerified' => (bool)$p['seller_verified'],
             'sellerBuildingName' => $p['seller_building_name'],
             'imageUrl' => (int)$p['has_image'] === 1
-                ? rtrim((string)($_ENV['APP_URL'] ?? ''), '/') . '/products/image?id=' . $id : null,
+                ? '/products/image?id=' . $id : null, // relative, through the Next.js rewrite
             'createdAt' => $p['created_at'] ?? null,
         ];
     }

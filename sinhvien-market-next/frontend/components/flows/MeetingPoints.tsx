@@ -16,10 +16,12 @@ export function MeetingPointList({
   items,
   sellerKnown = true,
   onPick,
+  busy = false,
 }: {
   items: MeetingSuggestion[];
   sellerKnown?: boolean;
   onPick?: (point: MeetingSuggestion) => void;
+  busy?: boolean;
 }) {
   return (
     <ul className="space-y-2">
@@ -65,8 +67,9 @@ export function MeetingPointList({
           {onPick && (
             <button
               type="button"
+              disabled={busy}
               onClick={() => onPick(p)}
-              className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
+              className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline disabled:cursor-wait disabled:opacity-60"
             >
               <MessageCircle className="h-3.5 w-3.5" /> Hẹn ở đây
             </button>
@@ -90,7 +93,21 @@ export function MeetingPointsPanel({
 }) {
   const [result, setResult] = useState<{ buyerLabel: string | null; sellerLabel: string | null; suggestions: MeetingSuggestion[] } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [picking, setPicking] = useState(false);
   const [error, setError] = useState("");
+
+  // One request at a time; failures are shown here instead of an unhandled rejection.
+  async function pick(point: MeetingSuggestion) {
+    if (!onPick || picking) return;
+    setPicking(true);
+    setError("");
+    try {
+      await onPick(point);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Không mở được cuộc trò chuyện. Vui lòng thử lại.");
+      setPicking(false);
+    }
+  }
 
   async function load(position?: Coordinates | null) {
     setLoading(true);
@@ -143,7 +160,8 @@ export function MeetingPointsPanel({
           <MeetingPointList
             items={result.suggestions}
             sellerKnown={result.sellerLabel !== null}
-            onPick={onPick ? (p) => void onPick(p) : undefined}
+            onPick={onPick ? (p) => void pick(p) : undefined}
+            busy={picking}
           />
         </>
       )}

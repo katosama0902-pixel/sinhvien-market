@@ -511,8 +511,8 @@ class AdminApiController extends ApiController
         if ($title === '' || mb_strlen($title) > 200 || $order === false || $order < 0 || !array_key_exists('isActive', $data)) {
             $this->validationError('Tiêu đề, thứ tự hiển thị và trạng thái banner không hợp lệ.');
         }
-        if (strlen($link) > 255) {
-            $this->validationError('Liên kết banner vượt quá giới hạn.');
+        if (strlen($link) > 255 || !self::safeLink($link)) {
+            $this->validationError('Liên kết banner chỉ nhận http(s)://… hoặc đường dẫn nội bộ bắt đầu bằng "/" (tối đa 255 ký tự).');
         }
         $model = new Banner();
         $this->db->beginTransaction();
@@ -554,8 +554,8 @@ class AdminApiController extends ApiController
         if (!$model->findById($id)) {
             $this->notFound('Banner không tồn tại.');
         }
-        if ($title === '' || mb_strlen($title) > 200 || $order === false || $order < 0 || strlen($link) > 255) {
-            $this->validationError('Thông tin banner không hợp lệ.');
+        if ($title === '' || mb_strlen($title) > 200 || $order === false || $order < 0 || strlen($link) > 255 || !self::safeLink($link)) {
+            $this->validationError('Thông tin banner không hợp lệ (liên kết chỉ nhận http(s)://… hoặc đường dẫn nội bộ "/…").');
         }
         $model->update($id, $link, $title, (int)$order);
         (new AuditLog())->log((int)$admin['id'], 'update_banner', 'banner', $id, 'Sửa: ' . $title);
@@ -621,8 +621,12 @@ class AdminApiController extends ApiController
         $description = trim((string)($data['description'] ?? ''));
         $endTime = trim((string)($data['endTime'] ?? ''));
         $image = $this->parseImageInput(trim((string)($data['imageUrl'] ?? '')));
-        if ($title === '' || !$this->validDateTime($endTime)) {
+        $end = self::localDateTime($endTime);
+        if ($title === '' || $end === null) {
             $this->validationError('Tiêu đề và thời điểm kết thúc giveaway hợp lệ là bắt buộc.');
+        }
+        if ($end <= new \DateTimeImmutable('now', new \DateTimeZone('Asia/Ho_Chi_Minh'))) {
+            $this->validationError('Thời điểm kết thúc phải ở tương lai.');
         }
         $model = new Giveaway();
         $this->db->beginTransaction();
@@ -631,7 +635,7 @@ class AdminApiController extends ApiController
                 'title' => $title,
                 'description' => $description,
                 'image' => $image['path'],
-                'end_time' => date('Y-m-d H:i:s', strtotime($endTime)),
+                'end_time' => $end->format('Y-m-d H:i:s'), // Vietnam local time, like NOW() in MySQL
             ]);
             if ($image['data'] !== null) {
                 $model->saveImage($id, $image['data'], $image['mime']);
@@ -695,11 +699,12 @@ class AdminApiController extends ApiController
         $model->setWinner($id, $winnerId);
         (new AuditLog())->log((int)$admin['id'], 'spin_giveaway', 'giveaway', $id, 'Người trúng giải: ' . $winner['name']);
 
-        $link = rtrim($_ENV['APP_URL'] ?? '', '/') . '/giveaways';
+        // Giveaways are shown on the home page (#giveaway); there is no /giveaways page.
+        $link = rtrim((string)($_ENV['NEXT_APP_URL'] ?? ($_ENV['APP_URL'] ?? '')), '/') . '/#giveaway';
         (new \App\Models\Notification())->create(
             $winnerId, 'giveaway_win', '🎉 Xin chúc mừng, bạn đã trúng Giveaway!',
             'Bạn là người may mắn trúng giải sự kiện "' . $giveaway['title'] . '". Vui lòng liên hệ Ban Quản Trị để nhận giải.',
-            $link
+            '/#giveaway'
         );
         $emailSent = \Core\Mailer::send(
             $winner['email'],
@@ -751,19 +756,19 @@ class AdminApiController extends ApiController
             $rows = (new User())->getAllForExport($from ?: null, $to ?: null);
             fputcsv($stream, ['ID', 'Name', 'Email', 'Phone', 'Role', 'IsLocked', 'IsVerified', 'StrikeCount', 'CreatedAt'], ',', '"', '');
             foreach ($rows as $row) {
-                fputcsv($stream, [$row['id'], $row['name'], $row['email'], $row['phone'], $row['role'], $row['is_locked'], $row['is_verified'], $row['strike_count'], $row['created_at']], ',', '"', '');
+                fputcsv($stream, [$row['id'], self::csvText($row['name']), self::csvText($row['email']), self::csvText($row['phone']), $row['role'], $row['is_locked'], $row['is_verified'], $row['strike_count'], $row['created_at']], ',', '"', '');
             }
         } elseif ($type === 'products') {
             $rows = (new Product())->getAllForExport($from ?: null, $to ?: null);
             fputcsv($stream, ['ID', 'Title', 'Category', 'Seller', 'Type', 'Price', 'Condition', 'Status', 'CreatedAt'], ',', '"', '');
             foreach ($rows as $row) {
-                fputcsv($stream, [$row['id'], $row['title'], $row['category_name'], $row['seller_name'], $row['type'], $row['price'], $row['condition'], $row['status'], $row['created_at']], ',', '"', '');
+                fputcsv($stream, [$row['id'], self::csvText($row['title']), self::csvText($row['category_name']), self::csvText($row['seller_name']), $row['type'], $row['price'], $row['condition'], $row['status'], $row['created_at']], ',', '"', '');
             }
         } else {
             $rows = (new Transaction())->getAll($from, $to, 10000);
             fputcsv($stream, ['ID', 'Product', 'Buyer', 'Seller', 'Amount', 'PaymentMethod', 'OrderStatus', 'CreatedAt'], ',', '"', '');
             foreach ($rows as $row) {
-                fputcsv($stream, [$row['id'], $row['product_title'], $row['buyer_name'], $row['seller_name'], $row['amount'], $row['payment_method'], $row['order_status'], $row['created_at']], ',', '"', '');
+                fputcsv($stream, [$row['id'], self::csvText($row['product_title']), self::csvText($row['buyer_name']), self::csvText($row['seller_name']), $row['amount'], $row['payment_method'], $row['order_status'], $row['created_at']], ',', '"', '');
             }
         }
         rewind($stream);
@@ -793,6 +798,11 @@ class AdminApiController extends ApiController
         $sessionToken = (string)($_SESSION['session_token'] ?? '');
         if ($sessionToken !== '' && $dbToken !== '' && !hash_equals($dbToken, $sessionToken)) {
             $this->unauthorized('Phiên đăng nhập đã bị thay thế.');
+        }
+        if ($sessionToken === '' && $dbToken !== '') {
+            // A session without a token cannot take over an account that already has one
+            // (e.g. a session left over from before a password reset).
+            $this->unauthorized('Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại.');
         }
         if ($sessionToken === '') {
             $sessionToken = bin2hex(random_bytes(16));
@@ -1022,6 +1032,45 @@ class AdminApiController extends ApiController
         }
         $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $date);
         return $parsed !== false && $parsed->format('Y-m-d') === $date;
+    }
+
+    /** http(s) URL or an internal path ("/…", not "//host"). Empty = no link. */
+    public static function safeLink(string $link): bool
+    {
+        if ($link === '') {
+            return true;
+        }
+        if (str_starts_with($link, '/') && !str_starts_with($link, '//') && !str_contains($link, '\\')) {
+            return true;
+        }
+        return (bool)preg_match('#^https?://[^\s/]+#i', $link) && filter_var($link, FILTER_VALIDATE_URL) !== false;
+    }
+
+    /** Text that a spreadsheet would run as a formula (=, +, -, @, tab, CR) is prefixed with a quote. */
+    public static function csvText(mixed $value): string
+    {
+        $text = (string)($value ?? '');
+        return $text !== '' && strpbrk($text[0], "=+-@\t\r") !== false ? "'" . $text : $text;
+    }
+
+    /**
+     * "2026-12-10T20:00" or "2026-12-10 20:00:00" = Vietnam time; a value with a zone ("…Z",
+     * "+07:00") is converted to Vietnam time. Null when unparseable.
+     */
+    public static function localDateTime(string $value): ?\DateTimeImmutable
+    {
+        $value = trim($value);
+        if ($value === '' || strtotime($value) === false) {
+            return null;
+        }
+        $vn = new \DateTimeZone('Asia/Ho_Chi_Minh');
+        try {
+            $hasZone = (bool)preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', $value);
+            $dt = $hasZone ? new \DateTimeImmutable($value) : new \DateTimeImmutable($value, $vn);
+        } catch (\Exception $e) {
+            return null;
+        }
+        return $dt->setTimezone($vn);
     }
 
     private function validDateTime(string $dateTime): bool

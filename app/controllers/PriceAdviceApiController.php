@@ -77,6 +77,9 @@ class PriceAdviceApiController extends ApiController
         if (!$categoryId || $categoryId < 1) {
             $this->validationError('Chọn danh mục để được gợi ý giá.');
         }
+        if (!(new \App\Models\Category())->findById((int)$categoryId)) {
+            $this->validationError('Danh mục không hợp lệ.');
+        }
         if (!isset(PriceAdvisor::CONDITION_FACTOR[$condition])) {
             $this->validationError('Tình trạng không hợp lệ.');
         }

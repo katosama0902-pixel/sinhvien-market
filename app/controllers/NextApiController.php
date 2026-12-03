@@ -156,14 +156,19 @@ class NextApiController extends ApiController
 
         $ip = $this->clientIp();
         $attempts = new LoginAttempt();
-        if ($attempts->getCount($ip, 15) >= 5) {
+        // Two counters: 5 failures per (IP, email) stop guessing one account without locking out
+        // everybody behind the same dorm Wi-Fi; 30 per IP still stops spraying many accounts.
+        $pairKey = 'u:' . substr(hash('sha256', $ip . '|' . strtolower($email)), 0, 40);
+        $ipKey = 'i:' . substr(hash('sha256', $ip), 0, 40);
+        if ($attempts->getCount($pairKey, 15) >= 5 || $attempts->getCount($ipKey, 15) >= 30) {
             $this->error('RATE_LIMITED', 'Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau.', 429);
         }
 
         $users = new User();
         $user = $users->findByEmail($email);
         if (!$user || ($user['role'] ?? '') !== $role || !password_verify($password, $user['password'])) {
-            $attempts->increment($ip);
+            $attempts->increment($pairKey);
+            $attempts->increment($ipKey);
             $this->error('INVALID_CREDENTIALS', 'Email hoặc mật khẩu không chính xác.', 401);
         }
         if ((int)$user['is_locked'] === 1) {
@@ -211,7 +216,7 @@ class NextApiController extends ApiController
             $this->success(['status' => 'verify_otp', 'email' => $email, 'message' => 'Cần xác minh OTP trước khi đăng nhập.']);
         }
 
-        $attempts->reset($ip);
+        $attempts->reset($pairKey);
         session_regenerate_id(true);
         $this->establishSession($user, $users);
         $csrf = $this->csrfToken();
@@ -385,6 +390,13 @@ class NextApiController extends ApiController
         if ((int)$attempt['count'] >= 5) {
             $this->error('RATE_LIMITED', 'Quá nhiều lần thử câu trả lời. Vui lòng thử lại sau.', 429);
         }
+        // Server-side limits that a new session cannot reset: 5 answers per account and
+        // 20 per IP every 15 minutes.
+        $limiter = new \App\Models\RateLimiter();
+        if (!$limiter->hit('reset_answer_user', strtolower($email), 5, 900)
+            || !$limiter->hit('reset_answer_ip', $this->clientIp(), 20, 900)) {
+            $this->error('RATE_LIMITED', 'Quá nhiều lần thử câu trả lời. Vui lòng thử lại sau 15 phút.', 429);
+        }
 
         $model = new User();
         $user = $model->findByEmail($email);
@@ -434,6 +446,8 @@ class NextApiController extends ApiController
             $this->error('RESET_LINK_INVALID', 'Liên kết hết hạn hoặc không hợp lệ.', 400);
         }
         $model->updatePassword((int)$user['id'], $password);
+        // Every session opened before the reset is revoked (its token no longer matches).
+        $model->setSessionToken((int)$user['id'], bin2hex(random_bytes(16)));
         $this->success(['message' => 'Đổi mật khẩu thành công! Bạn có thể đăng nhập ngay.']);
     }
 
@@ -532,12 +546,16 @@ class NextApiController extends ApiController
             $this->validationError('Số điện thoại không hợp lệ.');
         }
         $profile = [];
-        foreach ([
-            'university' => 'university', 'student_id' => 'studentId',
-            'dormitory_address' => 'dormitoryAddress', 'social_contact' => 'socialContact',
-            'bio' => 'bio', 'available_time' => 'availableTime',
-        ] as $key => $camel) {
+        $limits = [
+            'university' => ['university', 200, 'Tên trường'], 'student_id' => ['studentId', 30, 'Mã số sinh viên'],
+            'dormitory_address' => ['dormitoryAddress', 255, 'Địa chỉ KTX'], 'social_contact' => ['socialContact', 255, 'Liên hệ mạng xã hội'],
+            'bio' => ['bio', 2000, 'Giới thiệu'], 'available_time' => ['availableTime', 100, 'Thời gian rảnh'],
+        ];
+        foreach ($limits as $key => [$camel, $max, $label]) {
             $profile[$key] = trim($this->text($data, $camel, $this->text($data, $key)));
+            if (mb_strlen($profile[$key]) > $max) {
+                $this->validationError("{$label} tối đa {$max} ký tự.");
+            }
         }
         try {
             (new User())->updateProfile((int)$user['id'], array_merge($profile, ['name' => $name, 'phone' => $phone]));
@@ -572,6 +590,10 @@ class NextApiController extends ApiController
             $this->validationError('Mật khẩu xác nhận không khớp.');
         }
         $model->updatePassword((int)$user['id'], $new);
+        // Sign out every other session; this one gets the new token and stays signed in.
+        $token = bin2hex(random_bytes(16));
+        $model->setSessionToken((int)$user['id'], $token);
+        $_SESSION['session_token'] = $token;
         $this->success(null, 'Đổi mật khẩu thành công.');
     }
 
@@ -581,12 +603,23 @@ class NextApiController extends ApiController
         $this->requireCsrf();
         $data = $this->requestData();
         $keys = ['bank_name' => 'bankName', 'bank_code' => 'bankCode', 'account_no' => 'accountNo', 'account_name' => 'accountName'];
+        $v = [];
         foreach ($keys as $key => $camel) {
-            if (trim($this->text($data, $camel, $this->text($data, $key))) === '') {
+            $v[$key] = trim($this->text($data, $camel, $this->text($data, $key)));
+            if ($v[$key] === '') {
                 $this->validationError('Vui lòng điền đầy đủ thông tin tài khoản ngân hàng.');
             }
         }
-        (new BankAccount())->save((int)$user['id'], trim($this->text($data, 'bankName', $this->text($data, 'bank_name'))), trim($this->text($data, 'bankCode', $this->text($data, 'bank_code'))), trim($this->text($data, 'accountNo', $this->text($data, 'account_no'))), trim($this->text($data, 'accountName', $this->text($data, 'account_name'))));
+        if (mb_strlen($v['bank_name']) > 100 || mb_strlen($v['account_name']) > 100) {
+            $this->validationError('Tên ngân hàng và tên chủ tài khoản tối đa 100 ký tự.');
+        }
+        if (!preg_match('/^[A-Za-z0-9]{2,20}$/', $v['bank_code'])) {
+            $this->validationError('Mã ngân hàng chỉ gồm chữ và số, 2–20 ký tự (ví dụ VCB hoặc mã BIN 970436).');
+        }
+        if (!preg_match('/^[0-9]{6,30}$/', $v['account_no'])) {
+            $this->validationError('Số tài khoản chỉ gồm chữ số, 6–30 ký tự.');
+        }
+        (new BankAccount())->save((int)$user['id'], $v['bank_name'], strtoupper($v['bank_code']), $v['account_no'], $v['account_name']);
         $this->success(null, 'Đã lưu tài khoản ngân hàng.');
     }
 
@@ -612,10 +645,7 @@ class NextApiController extends ApiController
         if (!$file || ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || ($file['size'] ?? 0) > 10 * 1024 * 1024) {
             $this->validationError('Vui lòng chọn ảnh có kích thước tối đa 10 MB.');
         }
-        $mime = mime_content_type($file['tmp_name']);
-        if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
-            $this->validationError('Định dạng ảnh không được hỗ trợ.');
-        }
+        $mime = $this->validImageMime($file['tmp_name']);
         $model = new User();
         $model->saveAvatarImage((int)$user['id'], file_get_contents($file['tmp_name']), $mime);
         $model->changeAvatar((int)$user['id'], 'db');
@@ -632,6 +662,9 @@ class NextApiController extends ApiController
 
     public function createProduct(): void
     {
+        // Up to 3 Gemini calls (photo embedding 15 s, moderation 20 s, search embedding 15 s):
+        // a slow AI must leave the listing pending, never end in a PHP timeout (HTTP 500).
+        @set_time_limit(60);
         $user = $this->requireUser();
         $this->requireCsrf();
         $data = $this->requestData();
@@ -643,8 +676,13 @@ class NextApiController extends ApiController
             : false;
         $type = $this->text($data, 'type', 'sale');
         $condition = $this->text($data, 'condition', 'used');
-        if (mb_strlen($title) < 5 || mb_strlen($title) > 200 || mb_strlen($description) < 10) {
-            $this->validationError('Tiêu đề phải từ 5 đến 200 ký tự và mô tả ít nhất 10 ký tự.');
+        if (mb_strlen($title) < 5 || mb_strlen($title) > 200 || mb_strlen($description) < 10 || mb_strlen($description) > 5000) {
+            $this->validationError('Tiêu đề phải từ 5 đến 200 ký tự và mô tả từ 10 đến 5000 ký tự.');
+        }
+        // Listing text is plain text: HTML tags or javascript: URLs are refused outright (the AI
+        // review is not deterministic enough to be the only guard; rendering escapes them anyway).
+        if (preg_match('~</?[a-z][a-z0-9-]*(\s[^<>]*)?/?>|<!--|javascript\s*:~i', $title . ' ' . $description)) {
+            $this->validationError('Tiêu đề và mô tả không được chứa mã HTML.');
         }
         if (!$categoryId || !(new Category())->findById((int)$categoryId)) {
             $this->validationError('Danh mục không hợp lệ.');
@@ -659,15 +697,16 @@ class NextApiController extends ApiController
             $this->validationError('Chu kỳ đấu giá không hợp lệ.');
         }
         $step = (int)$stepValue;
-        if ($type === 'sale' && (!$price || $price <= 0)) {
-            $this->validationError('Giá bán phải lớn hơn 0.');
+        if ($type === 'sale' && !$this->priceInRange($price)) {
+            $this->validationError('Giá bán phải là số nguyên từ 1.000đ đến 1.000.000.000đ.');
         }
         if ($type === 'auction') {
             $start = $this->money($data['startPrice'] ?? $data['start_price'] ?? null);
             $floor = $this->money($data['floorPrice'] ?? $data['floor_price'] ?? null);
             $decrease = $this->money($data['decreaseAmount'] ?? $data['decrease_amount'] ?? null);
-            if (!$start || !$floor || !$decrease || $floor >= $start || $step < 1) {
-                $this->validationError('Thông số đấu giá không hợp lệ.');
+            if (!$this->priceInRange($start) || !$this->priceInRange($floor) || !$this->priceInRange($decrease)
+                || $floor >= $start || $step < 1 || $step > 10080) {
+                $this->validationError('Thông số đấu giá không hợp lệ (giá từ 1.000đ đến 1.000.000.000đ, giá sàn nhỏ hơn giá khởi điểm).');
             }
         }
         $image = null;
@@ -677,10 +716,7 @@ class NextApiController extends ApiController
             if (($file['error'] ?? UPLOAD_ERR_OK) !== UPLOAD_ERR_OK || ($file['size'] ?? 0) > 3 * 1024 * 1024) {
                 $this->validationError('Ảnh không hợp lệ hoặc vượt quá 3 MB.');
             }
-            $mime = mime_content_type($file['tmp_name']);
-            if (!in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) {
-                $this->validationError('Định dạng ảnh không được hỗ trợ.');
-            }
+            $mime = $this->validImageMime($file['tmp_name']);
             $image = file_get_contents($file['tmp_name']);
         }
 
@@ -1114,9 +1150,9 @@ class NextApiController extends ApiController
                 $amount = $agreed;
             }
             $sellerId = (int)$product['user_id'];
-            if ($method !== 'momo') {
-                $productModel->updateStatus($targetId, 'sold');
-            }
+            // Every method reserves the item, MoMo included: otherwise several buyers could open
+            // pending MoMo orders for the same listing. An unpaid order is released by cancelling it.
+            $productModel->updateStatus($targetId, 'sold');
             $shippingAddress = trim($this->text($data, 'shippingAddress', $this->text($data, 'shipping_address')));
             if (mb_strlen($shippingAddress) < 8) {
                 $db->rollBack();
@@ -1339,6 +1375,11 @@ class NextApiController extends ApiController
         if ($sessionToken !== '' && $dbToken !== '' && !hash_equals($dbToken, $sessionToken)) {
             $this->unauthorized('Phiên đăng nhập đã bị thay thế.');
         }
+        if ($sessionToken === '' && $dbToken !== '') {
+            // A session without a token cannot take over an account that already has one
+            // (e.g. a session left over from before a password reset).
+            $this->unauthorized('Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại.');
+        }
         if ($sessionToken === '') {
             $sessionToken = bin2hex(random_bytes(16));
             $_SESSION['session_token'] = $sessionToken;
@@ -1397,14 +1438,28 @@ class NextApiController extends ApiController
                 'bankName' => $bank['bank_name'], 'bankCode' => $bank['bank_code'],
                 'accountNo' => $bank['account_no'], 'accountName' => $bank['account_name'],
             ] : null,
-            'loginHistory' => [],
+            'loginHistory' => $this->loginHistory((int)$user['id']),
         ];
+    }
+
+    private function loginHistory(int $userId): array
+    {
+        try {
+            $history = (new LoginSession())->getByUser($userId, 15);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        return array_map(static fn(array $item): array => [
+            'id' => (int)$item['id'], 'loggedAt' => $item['logged_at'],
+            'ipAddress' => $item['ip_address'], 'deviceInfo' => $item['device_info'],
+            'isCurrent' => false, 'isNewDevice' => (bool)$item['is_new_device'],
+        ], $history);
     }
 
     private function avatarUrl(int $id, array $user): ?string
     {
         if (!empty($user['avatar'])) {
-            return rtrim((string)($_ENV['APP_URL'] ?? ''), '/') . '/users/avatar?id=' . $id;
+            return '/users/avatar?id=' . $id; // relative: served through the Next.js rewrite
         }
         return !empty($user['avatar_url']) ? (string)$user['avatar_url'] : null;
     }
@@ -1497,13 +1552,44 @@ class NextApiController extends ApiController
         ];
     }
 
+    /**
+     * Whole VND only: "150000", "150.000" or "150,000" (thousand groups). A decimal such as
+     * "12345.67" used to become 1234567 (dots stripped); it is now rejected.
+     */
     private function money(mixed $value): ?int
     {
-        if (!is_string($value) && !is_int($value) && !is_float($value)) { return null; }
-        $text = (string)$value;
-        if (!preg_match('/^[0-9.,]+$/', $text)) { return null; }
-        $digits = str_replace(['.', ','], '', $text);
-        return ctype_digit($digits) ? (int)$digits : null;
+        if (is_int($value)) { return $value; }
+        if (is_float($value)) { return floor($value) === $value ? (int)$value : null; }
+        if (!is_string($value)) { return null; }
+        $text = trim($value);
+        if (preg_match('/^[0-9]{1,13}$/', $text)) { return (int)$text; }
+        if (preg_match('/^[0-9]{1,3}([.,][0-9]{3})+$/', $text) && strlen($text) <= 17) {
+            return (int)str_replace(['.', ','], '', $text);
+        }
+        return null;
+    }
+
+    private const MIN_PRICE = 1000;
+    private const MAX_PRICE = 1000000000;
+
+    private function priceInRange(?int $price): bool
+    {
+        return $price !== null && $price >= self::MIN_PRICE && $price <= self::MAX_PRICE;
+    }
+
+    /** The file must decode as the image type it claims (broken or disguised files are rejected). */
+    private function validImageMime(string $tmp): string
+    {
+        $mime = mime_content_type($tmp);
+        $allowed = ['image/jpeg' => IMAGETYPE_JPEG, 'image/png' => IMAGETYPE_PNG, 'image/webp' => IMAGETYPE_WEBP, 'image/gif' => IMAGETYPE_GIF];
+        if (!isset($allowed[$mime])) {
+            $this->validationError('Định dạng ảnh không được hỗ trợ.');
+        }
+        $info = @getimagesize($tmp);
+        if (!$info || ($info[0] ?? 0) < 1 || ($info[1] ?? 0) < 1 || ($info[2] ?? null) !== $allowed[$mime]) {
+            $this->validationError('Tệp ảnh bị hỏng hoặc không đúng định dạng.');
+        }
+        return $mime;
     }
 
     private function text(array $data, string $key, string $default = ''): string
@@ -1528,9 +1614,10 @@ class NextApiController extends ApiController
         return (int)$parsed;
     }
 
+    /** Image paths stay relative so they go through the Next.js rewrite on every deployment. */
     private function publicUrl(string $path): string
     {
-        return rtrim((string)($_ENV['APP_URL'] ?? ''), '/') . $path;
+        return $path;
     }
 
     private function clientIp(): string

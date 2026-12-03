@@ -330,7 +330,7 @@ class MarketplaceApiController extends ApiController
 
     private function publicUrl(string $path): string
     {
-        return rtrim((string)($_ENV['APP_URL'] ?? ''), '/') . $path;
+        return $path; // relative: images go through the Next.js rewrite on every deployment
     }
 
     private function queryParameterString(string $name): string

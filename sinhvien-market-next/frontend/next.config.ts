@@ -45,6 +45,9 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   experimental: {
     agentUpgrade: "security",
+    // The /api rewrite proxy cuts requests at 30 s by default. Posting a listing may
+    // wait on Gemini for up to 60 s (PHP limit), so give the proxy a bit more.
+    proxyTimeout: 70_000,
   },
   turbopack: {
     root: process.cwd(),

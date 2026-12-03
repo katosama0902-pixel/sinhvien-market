@@ -45,8 +45,11 @@ class Middleware
         $dbToken   = (string)($userModel->getSessionToken($userId) ?? '');
         $myToken   = (string)($_SESSION['session_token'] ?? '');
 
-        // Phiên này chưa gắn token → chiếm quyền làm phiên hiện hành
-        if ($myToken === '') {
+        // Phiên chưa gắn token chỉ được nhận token khi tài khoản chưa có token nào;
+        // nếu DB đã có (ví dụ sau khi đặt lại mật khẩu) thì phiên này bị coi là hết hạn.
+        if ($myToken === '' && $dbToken !== '') {
+            $myToken = '__revoked__';
+        } elseif ($myToken === '') {
             $myToken = bin2hex(random_bytes(16));
             $_SESSION['session_token'] = $myToken;
             $userModel->setSessionToken($userId, $myToken);

@@ -4,6 +4,8 @@ import { ApiError, type ApiErrorBody } from "./types";
 interface RequestOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
+  /** Overrides API_TIMEOUT_MS for calls that legitimately wait on AI (listing moderation). */
+  timeoutMs?: number;
 }
 
 let csrfToken: string | null = null;
@@ -56,10 +58,10 @@ export async function getCsrfToken(): Promise<string> {
 
 export async function apiRequest<T>(
   path: string,
-  { method = "GET", body }: RequestOptions = {},
+  { method = "GET", body, timeoutMs = API_TIMEOUT_MS }: RequestOptions = {},
 ): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), API_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   let res: Response;
   try {

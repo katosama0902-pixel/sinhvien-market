@@ -93,8 +93,22 @@ abstract class ApiController extends Controller
     protected function requireApiAuth(): array
     {
         $user = $this->currentUser();
-        if (!$user) {
+        if (!$user || empty($user['id'])) {
             $this->unauthorized();
+        }
+        // Same session rules as the other API guards: locked accounts and sessions whose
+        // token was revoked (signed in elsewhere, password reset) are refused.
+        $row = (new \App\Models\User())->findById((int)$user['id']);
+        if (!$row) {
+            $this->unauthorized();
+        }
+        if ((int)($row['is_locked'] ?? 0) === 1) {
+            $this->error('ACCOUNT_LOCKED', 'Tài khoản đang bị khóa.', 423);
+        }
+        $dbToken = (string)($row['session_token'] ?? '');
+        $sessionToken = (string)($_SESSION['session_token'] ?? '');
+        if ($dbToken !== '' && !hash_equals($dbToken, $sessionToken)) {
+            $this->unauthorized('Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại.');
         }
         return $user;
     }

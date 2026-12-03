@@ -32,7 +32,12 @@ import { cn } from "@/lib/cn";
 import { formatDateTimeVi } from "@/lib/validation/admin";
 
 const MAX_IMAGE_SIZE = 1024 * 1024;
-const DEFAULT_END_TIME = "2026-11-15T20:00";
+/** Default end time: one week from now at 20:00, as a local "YYYY-MM-DDTHH:MM" input value. */
+function defaultEndTime(): string {
+  const d = new Date(Date.now() + 7 * 24 * 3600 * 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T20:00`;
+}
 
 type StatusTab = "all" | "active" | "ended";
 
@@ -46,7 +51,7 @@ function GiveawaysContent() {
   const [createOpen, setCreateOpen] = useState(false);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
-  const [endTime, setEndTime] = useState(DEFAULT_END_TIME);
+  const [endTime, setEndTime] = useState(defaultEndTime);
   const [imagePreview, setImagePreview] = useState<string>("");
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -121,7 +126,7 @@ function GiveawaysContent() {
   const openCreateModal = () => {
     setTitle("");
     setDescription("");
-    setEndTime(DEFAULT_END_TIME);
+    setEndTime(defaultEndTime());
     setImagePreview("");
     setFormError(null);
     setCreateOpen(true);
@@ -158,6 +163,10 @@ function GiveawaysContent() {
       setFormError("Vui lòng chọn thời gian kết thúc sự kiện.");
       return;
     }
+    if (new Date(endTime).getTime() <= Date.now()) {
+      setFormError("Thời gian kết thúc phải ở tương lai.");
+      return;
+    }
 
     setSubmitting(true);
     setFormError(null);
@@ -165,7 +174,8 @@ function GiveawaysContent() {
       const res = await createGiveaway({
         title: title.trim(),
         description: description.trim(),
-        endTime: new Date(endTime).toISOString(),
+        // Local campus time as typed ("YYYY-MM-DDTHH:MM"); the API stores it in Vietnam time.
+        endTime,
         imageUrl: imagePreview.trim() || undefined,
       });
       showToast(res.message, "success");

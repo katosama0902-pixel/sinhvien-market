@@ -36,6 +36,16 @@ import type {
 import { cn } from "@/lib/cn";
 import { formatDateTimeVi, formatVnd } from "@/lib/validation/admin";
 
+/**
+ * Banner links saved before validation existed are re-checked at render time: only http(s)
+ * and internal paths are followed; anything else (javascript:, data:, //host) falls back.
+ */
+function safeBannerHref(link: string | null | undefined): string {
+  const value = (link ?? "").trim();
+  if (value.startsWith("/") && !value.startsWith("//") && !value.includes("\\")) return value;
+  return /^https?:\/\/[^\s/]+/i.test(value) ? value : "/products";
+}
+
 const CATEGORY_GRADIENTS = [
   "from-blue-600 to-sky-500 shadow-blue-500/25",
   "from-sky-500 to-cyan-500 shadow-sky-500/25",
@@ -124,7 +134,7 @@ function HomeContent() {
                 {banners.map((b) => (
                   <div key={b.id} className="relative min-w-full">
                     <Link
-                      href={b.link || "/products"}
+                      href={safeBannerHref(b.link)}
                       className="block relative h-44 sm:h-60 md:h-72 w-full overflow-hidden bg-linear-to-r from-blue-700 via-blue-600 to-sky-600"
                     >
                       {b.imageUrl && (

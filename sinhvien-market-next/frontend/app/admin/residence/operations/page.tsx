@@ -1015,10 +1015,10 @@ function OperationsContent() {
                 }
                 className={fieldClass}
               >
-                <option value="available">available</option>
-                <option value="inactive">inactive</option>
-                <option value="reserved">reserved</option>
-                <option value="occupied">occupied</option>
+                <option value="available">Đang trống</option>
+                <option value="inactive">Ngừng sử dụng</option>
+                <option value="reserved">Đã giữ chỗ</option>
+                <option value="occupied">Đã cho thuê</option>
               </select>
             </label>
             <div className="flex items-end gap-2">

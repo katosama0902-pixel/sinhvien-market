@@ -85,6 +85,9 @@ class OtpController extends Controller
 
         // Cho đăng nhập luôn
         session_regenerate_id(true);
+        // Each login gets its own token; any older session of this account is signed out.
+        $_SESSION['session_token'] = bin2hex(random_bytes(16));
+        $this->userModel->setSessionToken((int)$user['id'], $_SESSION['session_token']);
         $_SESSION['user'] = [
             'id'                  => $user['id'],
             'name'                => $user['name'],

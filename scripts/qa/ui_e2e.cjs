@@ -107,7 +107,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await sp.locator('input[type=file][accept*="gif"]').setInputFiles(IMAGE);
     await shot(sp, "02-dang-tin");
     await sp.getByRole("button", { name: /Đăng tin/ }).click();
-    await sp.waitForURL(/my-listings/, { timeout: 20000 });
+    await sp.waitForURL(/my-listings/, { timeout: 70000 }); // AI moderation may be slow when Gemini is busy
     await sp.getByText(title).first().waitFor({ timeout: 10000 });
     await shot(sp, "03-tin-cua-toi");
     return "chuyển tới Tin của tôi, thấy tin mới";
@@ -214,14 +214,14 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
   const atok = await apiLogin(adminCtx, ADMIN, "admin");
   let dialog = false;
   sp.on("dialog", (d) => { dialog = true; d.dismiss(); });
-  await step("Kiểm duyệt AI tự chặn tin chứa mã độc", async () => {
+  await step("Tin chứa mã HTML/JS bị chặn ngay khi đăng (không phụ thuộc AI)", async () => {
     const created = await sellerCtx.request.post(BASE + "/api/user/products", {
       headers: { "X-CSRF-Token": stok },
       multipart: { title: `<img src=x onerror="window.__xss=1"> XSS QA${RUN}`, description: "<script>window.__xss=2</script> mô tả thử nghiệm XSS đủ dài", category_id: String(list.data[0].categoryId), type: "sale", condition: "used", price: "10000" },
     });
     const body = await created.json();
-    if (body.data?.status === "active") throw new Error("tin chứa mã độc được đăng thẳng");
-    return `trạng thái tin: ${body.data?.status}`;
+    if (created.status() !== 422) throw new Error(`HTTP ${created.status()}, trạng thái ${body.data?.status}`);
+    return "HTTP 422: " + (body.error?.message ?? "");
   });
   await step("Tiêu đề sản phẩm chứa HTML hiển thị nguyên văn, không thực thi", async () => {
     const victim = list.data.find((p) => p.sellerId !== meId && p.id !== foreign.id);
@@ -243,7 +243,9 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await bp.waitForTimeout(800);
     const flag = await bp.evaluate(() => window.__xss);
     if (flag) throw new Error("script trong tin nhắn đã chạy!");
-    await bp.getByText(/chào bạn/).first().waitFor({ timeout: 8000 });
+    // The local `php -S` server is single-threaded: the AI auto-reply (Gemini, up to ~30 s)
+    // runs after the send response and delays the chat poll. Apache serves it in parallel.
+    await bp.getByText(/chào bạn/).first().waitFor({ timeout: 45000 });
     return "tin nhắn hiển thị an toàn";
   });
 
@@ -398,6 +400,139 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await mp.getByText("Thư viện trung tâm – sảnh tầng 1").waitFor({ timeout: 15000 });
     await shot(mp, "28-ql-diem-hen");
     await mp.close();
+  });
+
+  // ------------------------------------------------------------ 10. Hồi quy báo cáo QA 03/12 (Trân)
+  group = "UI-10. Hồi quy báo cáo QA 03/12";
+  console.log("\n=== " + group + " ===");
+  await step("BUG-01 Đăng nhập bằng form, tải lại /products: không lỗi hydration", async () => {
+    const page = await sellerCtx.newPage();
+    const errs = [];
+    page.on("pageerror", (e) => errs.push(e.message));
+    page.on("console", (m) => { if (m.type() === "error" && /hydrat|#418|did not match/i.test(m.text())) errs.push(m.text()); });
+    for (let i = 0; i < 3; i++) {
+      await page.goto(BASE + "/products", { waitUntil: "networkidle" });
+      await page.reload({ waitUntil: "networkidle" });
+    }
+    await page.getByTestId("filter-near-me").waitFor({ timeout: 10000 });
+    await page.close();
+    if (errs.length) throw new Error(errs[0].slice(0, 160));
+    return "3 lần tải lại, ô 'Gần tôi' vẫn hiện, 0 lỗi";
+  });
+  await step("BUG-07 Tin nhắn có & < ' \" hiển thị nguyên văn", async () => {
+    const list = await (await buyerCtx.request.get(BASE + "/api/user/conversations")).json();
+    const conv = list.data[0];
+    const text = `Sách A & B giá < 50k nha 'ok' "test" ${RUN}`;
+    await bp.goto(`${BASE}/chat/${conv.id}`, { waitUntil: "networkidle" });
+    await bp.getByLabel("Nội dung tin nhắn").fill(text);
+    await bp.getByLabel("Nội dung tin nhắn").press("Enter");
+    await bp.waitForTimeout(800);
+    await bp.reload({ waitUntil: "networkidle" });
+    await bp.getByText(text, { exact: true }).waitFor({ timeout: 10000 });
+    if (await bp.getByText("&amp;").count()) throw new Error("vẫn còn &amp;");
+  });
+  await step("BUG-12 Bấm 1 km rồi 5 km khi 1 km trả chậm: giữ kết quả 5 km", async () => {
+    const expected = (await (await buyerCtx.request.get(BASE + "/api/marketplace/nearby?radiusKm=5")).json()).data.items.length;
+    await bp.route("**/api/marketplace/nearby?radiusKm=1*", async (route) => { await new Promise((r) => setTimeout(r, 2000)); await route.continue(); });
+    await bp.goto(BASE + "/nearby", { waitUntil: "networkidle" });
+    await bp.getByRole("radio", { name: "1 km" }).click();
+    await bp.getByRole("radio", { name: "5 km" }).click();
+    await bp.waitForTimeout(3000);
+    await bp.unroute("**/api/marketplace/nearby?radiusKm=1*");
+    const shown = await bp.locator("[data-testid^='nearby-']").count();
+    const checked = await bp.getByRole("radio", { name: "5 km" }).getAttribute("aria-checked");
+    if (checked !== "true" || shown !== expected) throw new Error(`5 km chọn=${checked}, hiển thị ${shown}/${expected}`);
+    return `${shown} món (đúng kết quả 5 km)`;
+  });
+  await step("BUG-19 Phím mũi tên đổi bán kính", async () => {
+    await bp.getByRole("radio", { name: "5 km" }).focus();
+    await bp.keyboard.press("ArrowLeft");
+    const two = bp.getByRole("radio", { name: "2 km" });
+    const ok = (await two.getAttribute("aria-checked")) === "true" && (await two.evaluate((el) => el === document.activeElement));
+    if (!ok) throw new Error("mũi tên trái không chuyển sang 2 km");
+  });
+  const rp = await buyerCtx.newPage(); // the 503s below are simulated: keep them off the watched tab
+  await step("BUG-13 Tìm lại cùng từ khóa sau lỗi tạm thời", async () => {
+    let calls = 0;
+    await rp.route("**/api/marketplace/smart-search", async (route) => {
+      calls++;
+      if (calls === 1) await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ success: false, error: { code: "SERVER_ERROR", message: "Lỗi tạm thời (giả lập)" } }) });
+      else await route.continue();
+    });
+    await rp.goto(BASE + "/products", { waitUntil: "networkidle" });
+    await rp.getByTestId("smart-search-input").fill("máy tính");
+    await rp.getByTestId("smart-search-submit").click();
+    await rp.getByText("Lỗi tạm thời (giả lập)").waitFor({ timeout: 10000 });
+    await rp.getByTestId("smart-search-submit").click();
+    await rp.locator("[data-testid^='product-card-']").first().waitFor({ timeout: 25000 });
+    await rp.unroute("**/api/marketplace/smart-search");
+    if (calls < 2) throw new Error("không gửi lại request");
+    return `${calls} request, lần 2 có kết quả`;
+  });
+  await step("BUG-14 'Giá từ' được áp dụng khi tìm kiếm thông minh", async () => {
+    await rp.getByLabel("Giá từ").fill("500000");
+    await rp.waitForTimeout(1200);
+    const prices = await rp.locator("[data-testid^='product-card-']").evaluateAll((els) => els.map((e) => {
+      const m = e.innerText.match(/(\d{1,3}(?:\.\d{3})+)\s*(?:đ|₫)/);
+      return m ? Number(m[1].replace(/\./g, "")) : null;
+    }));
+    const below = prices.filter((p) => p !== null && p < 500000);
+    if (below.length) throw new Error(`còn ${below.length} món dưới 500.000đ`);
+    return `${prices.length} món hiển thị, tất cả ≥ 500.000đ`;
+  });
+  await step("BUG-15 Bấm đúp 'Hẹn ở đây' khi API lỗi: 1 request, có báo lỗi", async () => {
+    const near = await (await buyerCtx.request.get(BASE + "/api/marketplace/nearby?radiusKm=5")).json();
+    const t = near.data.items[0];
+    let posts = 0;
+    await rp.route("**/api/user/conversations", async (route) => {
+      if (route.request().method() !== "POST") return route.continue();
+      posts++;
+      await new Promise((r) => setTimeout(r, 600));
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ success: false, error: { code: "SERVER_ERROR", message: "Máy chủ bận (giả lập)" } }) });
+    });
+    await rp.goto(`${BASE}/products/${t.id}`, { waitUntil: "networkidle" });
+    await rp.getByRole("button", { name: /Gợi ý điểm hẹn/ }).click();
+    const btn = rp.getByRole("button", { name: /Hẹn ở đây/ }).first();
+    await btn.waitFor({ timeout: 15000 });
+    await btn.dblclick();
+    await rp.getByRole("region", { name: "Điểm hẹn an toàn" }).getByText("Máy chủ bận (giả lập)").waitFor({ timeout: 10000 });
+    await rp.unroute("**/api/user/conversations");
+    if (posts !== 1) throw new Error(`${posts} request`);
+    if (await btn.isDisabled()) throw new Error("nút không mở lại sau lỗi");
+    return "1 request, hiện lỗi, nút mở lại";
+  });
+  await step("BUG-16 Nhãn tiếng Việt ở trang tài chính & vận hành KTX", async () => {
+    const page = await mgrCtx.newPage();
+    await page.goto(BASE + "/admin/residence/finance", { waitUntil: "networkidle" });
+    const fin = await page.locator("body").innerText();
+    await page.goto(BASE + "/admin/residence/operations", { waitUntil: "networkidle" });
+    const opts = await page.locator("option").allInnerTexts();
+    await page.close();
+    if (/Phương thức: (bank_transfer|cash|other)/.test(fin)) throw new Error("còn mã phương thức thô");
+    if (opts.some((o) => ["available", "reserved", "occupied", "inactive"].includes(o.trim()))) throw new Error("còn trạng thái ki-ốt tiếng Anh");
+    return "không còn mã thô";
+  });
+  await step("BUG-20 Banner cũ có link javascript: không được dùng làm href", async () => {
+    execFileSync(MYSQL[0], [...MYSQL.slice(1), "-e",
+      "INSERT INTO banners (title, image, link, is_active, display_order) VALUES ('QA banner cu', 'db', 'javascript:alert(1)', 1, 0)"]);
+    const page = await guestCtx.newPage();
+    await page.goto(BASE + "/", { waitUntil: "networkidle" });
+    const hrefs = await page.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href") || ""));
+    await page.close();
+    if (hrefs.some((h) => /^\s*javascript:/i.test(h))) throw new Error("còn href javascript:");
+    if (!(await (await guestCtx.request.get(BASE + "/api/marketplace/home")).text()).includes("javascript:")) throw new Error("banner thử không được tạo");
+    return `${hrefs.length} liên kết, không có javascript:`;
+  });
+  await step("BUG-23 Lưu hồ sơ không làm mất bảng Lịch sử đăng nhập", async () => {
+    await sp.goto(BASE + "/profile", { waitUntil: "networkidle" });
+    await sp.getByRole("button", { name: /Lưu thay đổi/ }).first().click();
+    await sp.getByText("Đã lưu thông tin hồ sơ.").first().waitFor({ timeout: 10000 });
+    await sp.getByRole("link", { name: /Bảo mật & tài khoản/ }).or(sp.getByRole("button", { name: /Bảo mật & tài khoản/ })).first().click();
+    const section = sp.locator("section").filter({ has: sp.getByRole("heading", { name: "Lịch sử đăng nhập" }) });
+    await section.waitFor({ timeout: 10000 });
+    const text = await section.innerText();
+    if (/Chưa có lịch sử/.test(text)) throw new Error("bảng lịch sử trống sau khi lưu");
+    return "vẫn có lịch sử sau khi lưu";
   });
 
   record(spIssues.length + bpIssues.length === 0, "Không có lỗi JS/API 5xx trong các luồng thao tác", [...spIssues, ...bpIssues].slice(0, 4).join(" | "));

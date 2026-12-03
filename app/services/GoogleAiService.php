@@ -41,7 +41,7 @@ class GoogleAiService
         }
 
         foreach (self::models() as $model) {
-            $answer = self::request($model, $prompt, $apiKey, $timeoutSeconds);
+            $answer = self::request($model, [['text' => $prompt]], $apiKey, $timeoutSeconds, 0.7);
             if ($answer !== null) {
                 return $answer;
             }
@@ -49,11 +49,36 @@ class GoogleAiService
         return null;
     }
 
-    private static function request(string $model, string $prompt, string $apiKey, int $timeoutSeconds): ?string
+    /**
+     * Prompt plus one image in the SAME request (Gemini is multimodal), for checks
+     * that must look at the picture, e.g. listing moderation. Low temperature: the
+     * answer is a classification, not conversation. Null on any failure.
+     */
+    public static function tryAskWithImage(string $prompt, ?string $imageBytes, ?string $mime, int $timeoutSeconds = 20, float $temperature = 0.1): ?string
+    {
+        $apiKey = self::apiKey();
+        if ($apiKey === '') {
+            return null;
+        }
+        $parts = [['text' => $prompt]];
+        if ($imageBytes !== null && $imageBytes !== '' && $mime !== null) {
+            $parts[] = ['inline_data' => ['mime_type' => $mime, 'data' => base64_encode($imageBytes)]];
+        }
+        foreach (self::models() as $model) {
+            $answer = self::request($model, $parts, $apiKey, $timeoutSeconds, $temperature);
+            if ($answer !== null) {
+                return $answer;
+            }
+        }
+        return null;
+    }
+
+    /** @param list<array<string, mixed>> $parts */
+    private static function request(string $model, array $parts, string $apiKey, int $timeoutSeconds, float $temperature): ?string
     {
         $generation = [
-            // Thêm các tham số cẩn thận để AI nói chuyện giống một người thật
-            'temperature' => 0.7,
+            // Chat: 0.7 để AI nói chuyện giống người thật; phân loại/kiểm duyệt: thấp.
+            'temperature' => $temperature,
             'maxOutputTokens' => 800,
         ];
         if (str_starts_with($model, 'gemini-2.5')) {
@@ -64,11 +89,7 @@ class GoogleAiService
         }
         $payload = [
             'contents' => [
-                [
-                    'parts' => [
-                        ['text' => $prompt]
-                    ]
-                ]
+                ['parts' => $parts],
             ],
             'generationConfig' => $generation,
         ];

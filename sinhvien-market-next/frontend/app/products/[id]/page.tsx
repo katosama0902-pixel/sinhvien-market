@@ -346,6 +346,16 @@ function ProductDetailContent() {
             )}
           </div>
 
+          {/(^|[^\p{L}])(vé|voucher|ticket)([^\p{L}]|$)/iu.test(`${product.title} ${product.description ?? ""}`) && (
+            <p
+              role="note"
+              className="mt-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              Tin bán vé / voucher: hệ thống không thể xác minh vé thật qua ảnh. Hãy gặp trực tiếp, kiểm tra vé
+              (mã, ngày, tên sự kiện) với nơi phát hành trước khi trả tiền; không chuyển khoản trước.
+            </p>
+          )}
+
           {user && user.role === "student" && product.type === "sale" && product.price !== null && product.price > 0 && (
             <PriceAdvisorPanel
               user={user}

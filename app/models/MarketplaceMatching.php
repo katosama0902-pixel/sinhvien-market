@@ -153,6 +153,28 @@ class MarketplaceMatching extends Model
         return is_array($vector) ? $vector : null;
     }
 
+    /**
+     * Every stored image vector of a model with the listing's seller, for duplicate-photo
+     * screening (all statuses: a photo reused from a sold or rejected listing counts too).
+     * @return array<int, array{vector:array<float>, sellerId:int}>
+     */
+    public function imageVectorsWithSellers(string $modelKey, int $excludeProductId = 0): array
+    {
+        $out = [];
+        foreach ($this->query(
+            'SELECT e.product_id, e.embedding, p.user_id FROM marketplace_product_embeddings e
+             JOIN products p ON p.id = e.product_id
+             WHERE e.model_key = ? AND e.product_id <> ?',
+            [$modelKey, $excludeProductId]
+        ) as $row) {
+            $vector = json_decode((string)$row['embedding'], true);
+            if (is_array($vector)) {
+                $out[(int)$row['product_id']] = ['vector' => $vector, 'sellerId' => (int)$row['user_id']];
+            }
+        }
+        return $out;
+    }
+
     public function saveEmbedding(int $productId, string $modelKey, array $embedding, string $contentHash): void
     {
         $this->execute(

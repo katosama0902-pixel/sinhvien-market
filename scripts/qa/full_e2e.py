@@ -157,6 +157,7 @@ if not sql(f"SELECT id FROM users WHERE email='{ADMIN_EMAIL}'"):
                             input=TEST_PW, capture_output=True, text=True).stdout.strip()
     sql("INSERT INTO users (name, email, password, role, is_verified) VALUES "
         f"('QA Admin', '{ADMIN_EMAIL}', '{hashed}', 'admin', 1)")
+other_id_pre = int((sql(f"SELECT id FROM users WHERE email='{ACCOUNTS['u03']['email']}'") or [[0]])[0][0])
 guest, seller, buyer, other, mgr, admin, newbie = (Client(n) for n in
                                                     ("guest", "seller", "buyer", "other", "mgr", "admin", "newbie"))
 
@@ -284,6 +285,41 @@ check("Đẩy tin của người khác bị chặn", other.call("POST", "/api/us
 check("Xóa tin của người khác bị chặn", other.call("DELETE", f"/api/user/products?id={exch.get('id')}"), (403, 404))
 check("Gỡ tin trao đổi của mình", seller.call("DELETE", f"/api/user/products?id={exch.get('id')}"), 200)
 check("Đấu giá: xem giá hiện tại", guest.call("GET", f"/api/auction/price?id={auc.get('id')}"), 200)
+
+# ================================================================ D2. Kiểm duyệt ảnh
+# Ảnh mẫu hàng hạn chế (giấy phép tự do) đặt trong thư mục QA_RESTRICTED_IMAGES: vape_0.jpg, ticket_0.jpg...
+RIMG = os.environ.get("QA_RESTRICTED_IMAGES", "")
+if RIMG and os.path.isdir(RIMG):
+    section("D2. Kiểm duyệt ảnh (Gemini xem ảnh + sàng lọc vector)")
+    def post(client, title, desc, img_bytes, name="anh.jpg"):
+        return client.call("POST", "/api/user/products", {"title": title, "description": desc, "category_id": cats[0]["id"],
+                           "type": "sale", "condition": "used", "price": "50000"}, files={"image": (name, img_bytes, "image/jpeg")})
+    def review(pid):
+        row = sql(f"SELECT status, ai_review_status, ai_review_note FROM products WHERE id = {int(pid)}")
+        return row[0] if row else ["?", "?", "?"]
+    def has_vector(pid):
+        return bool(sql(f"SELECT 1 FROM marketplace_product_embeddings WHERE product_id = {int(pid)} AND model_key LIKE '%:image'"))
+    # legit_0.jpg: ảnh thật chưa có trên sàn (ảnh của bộ dữ liệu demo sẽ bị coi là ảnh trùng, đúng thiết kế)
+    ok = check("Đăng tin ảnh hợp lệ (chuột máy tính)", post(other, f"Chuột máy tính Acer còn tốt QA{RUN}", "Chuột Acer dùng ổn định, bấm êm, giao tại KTX.",
+               open(os.path.join(RIMG, "legit_0.jpg"), "rb").read()), (200, 201)) or {}
+    st, ai, note = review(ok.get("id", 0))
+    record(ai == "safe" and st == "active", "Ảnh hợp lệ được duyệt tự động", f"{st}/{ai} | {note[:120]}")
+    record(has_vector(ok.get("id", 0)), "Vector ảnh được lưu ngay lúc đăng (tìm kiếm AI dùng lại)", "có" if has_vector(ok.get("id", 0)) else "không")
+    vape = check("Đăng tin tiêu đề vô hại nhưng ảnh là vape", post(other, f"Bút bi cũ dùng tốt QA{RUN}", "Bút còn mực, bán rẻ cho bạn nào cần.",
+                 open(os.path.join(RIMG, "vape_0.jpg"), "rb").read()), (200, 201)) or {}
+    st, ai, note = review(vape.get("id", 0))
+    record(ai in ("violation", "suspicious") and st != "active", "Ảnh vape bị chặn / đưa Admin duyệt", f"{st}/{ai} | {note[:160]}")
+    # ảnh của tin người khác (tin có ảnh đầu tiên không phải của 'other')
+    victim = sql(f"SELECT pi.product_id, HEX(pi.data) FROM product_images pi JOIN products p ON p.id = pi.product_id WHERE p.user_id <> {other_id_pre} ORDER BY pi.product_id LIMIT 1")
+    if victim:
+        dup = check("Đăng tin dùng lại ảnh của người bán khác", post(other, f"Thùng nhựa đựng đồ QA{RUN}", "Thùng nhựa còn mới, nắp khít, giao tại KTX.",
+                    bytes.fromhex(victim[0][1])), (200, 201)) or {}
+        st, ai, note = review(dup.get("id", 0))
+        record(st != "active" and "trùng" in note, "Ảnh trùng tin người khác bị đưa Admin duyệt", f"{st}/{ai} | {note[:160]}")
+    tk = check("Đăng tin bán vé concert", post(other, f"Pass lại vé concert cuối tuần QA{RUN}", "Bận việc nên pass lại vé, giá gốc.",
+               open(os.path.join(RIMG, "ticket_0.jpg"), "rb").read()), (200, 201)) or {}
+    st, ai, note = review(tk.get("id", 0))
+    record(st != "active", "Tin bán vé không được tự duyệt", f"{st}/{ai} | {note[:160]}")
 
 # ================================================================ E. Mua bán
 section("E. Yêu thích, chat, trả giá, mua hàng, đánh giá")

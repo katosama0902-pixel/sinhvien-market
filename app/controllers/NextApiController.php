@@ -697,12 +697,24 @@ class NextApiController extends ApiController
             (new Auction())->createAuction($productId, $start, $floor, $decrease, $step);
         }
 
+        // Image screening from the photo's embedding (duplicate photo, restricted look-alike).
+        // The vector is stored now and reused by AI search on approval: no extra API call.
+        $screening = null;
+        if ($image !== null) {
+            try {
+                $screening = (new \App\Services\Matching\ListingImageGuard())->screen($productId, (int)$user['id'], $image, (string)$mime);
+            } catch (\Throwable $e) {
+                error_log('Image screening failed: ' . $e->getMessage());
+            }
+        }
         try {
-            $review = AIModerationService::reviewProduct($title, $description);
+            // Text and photo reviewed together in ONE Gemini call.
+            $review = AIModerationService::reviewProduct($title, $description, $image, $mime);
         } catch (\Throwable $e) {
             error_log('API product moderation failed: ' . $e->getMessage());
-            $review = ['status' => 'suspicious', 'reason' => 'Không thể xác minh tự động; cần Admin duyệt.'];
+            $review = ['status' => 'suspicious', 'reason' => 'Không thể xác minh tự động; cần Admin duyệt.', 'flags' => []];
         }
+        $review = AIModerationService::combine($review, $screening);
         $products->updateAiReview($productId, $review['status'], $review['reason'] ?? '');
         $status = 'pending';
         if ($review['status'] === 'safe') {

@@ -27,3 +27,4 @@ node_modules/
 
 # AI Dev Tools (không cần thiết trên server)
 .agent/
+/storage/cache/

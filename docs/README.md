@@ -19,6 +19,7 @@ Báo cáo tuần 6 do nhóm lưu riêng, không nằm trong repo.
 | [BAO_CAO_BENCHMARK_W8.md](./bao-cao-ky-thuat/BAO_CAO_BENCHMARK_W8.md) | Đánh giá AI ghép nối trên hệ thống thật: dev/test, 6 biến thể, khoảng tin cậy. **Số liệu chính thức** |
 | [BAO_CAO_HARDENING_W9.md](./bao-cao-ky-thuat/BAO_CAO_HARDENING_W9.md) | Rà soát bảo mật, hiệu năng, CI |
 | [BAO_CAO_KIEM_THU_W10.md](./bao-cao-ky-thuat/BAO_CAO_KIEM_THU_W10.md) | Kiểm thử toàn hệ thống (260 API + 25 kịch bản giao diện), 8 lỗi đã sửa |
+| [BAO_CAO_KIEM_DUYET_ANH.md](./bao-cao-ky-thuat/BAO_CAO_KIEM_DUYET_ANH.md) | Kiểm duyệt ảnh tin đăng: Gemini xem ảnh + sàng lọc vector, hiệu chỉnh ngưỡng (0/73 nhầm, 10/10 bắt được) |
 | [NGUYEN_MAU_SO_SANH_EMBEDDING.md](./bao-cao-ky-thuat/NGUYEN_MAU_SO_SANH_EMBEDDING.md) | So sánh Gemini và Jina-CLIP trên **nguyên mẫu Python** (tuần 3–5). Đã được thay bằng benchmark W8; giữ lại làm lịch sử |
 
 ## Hướng dẫn — [`huong-dan/`](./huong-dan/)

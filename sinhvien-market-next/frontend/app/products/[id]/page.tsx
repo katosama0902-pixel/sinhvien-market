@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
 import { PriceAdvisorPanel } from "@/components/flows/PriceAdvisorPanel";
+import { MeetingPointsPanel } from "@/components/flows/MeetingPoints";
 import { Button } from "@/components/ui/Button";
 import {
   getMarketplaceProduct,
@@ -370,6 +371,19 @@ function ProductDetailContent() {
                       router.push(`/chat/${conversation.id}?${qs.toString()}`);
                     }
               }
+            />
+          )}
+
+          {user && user.role === "student" && product.sellerId !== user.id && (
+            <MeetingPointsPanel
+              productId={product.id}
+              onPick={async (point) => {
+                const conversation = await startConversation(user, product);
+                const qs = new URLSearchParams({
+                  msg: `Chào bạn, mình hẹn giao nhận "${product.title}" ở ${point.name} được không? Bạn rảnh khung giờ nào?`,
+                });
+                router.push(`/chat/${conversation.id}?${qs.toString()}`);
+              }}
             />
           )}
 

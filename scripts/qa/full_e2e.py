@@ -157,6 +157,7 @@ if not sql(f"SELECT id FROM users WHERE email='{ADMIN_EMAIL}'"):
                             input=TEST_PW, capture_output=True, text=True).stdout.strip()
     sql("INSERT INTO users (name, email, password, role, is_verified) VALUES "
         f"('QA Admin', '{ADMIN_EMAIL}', '{hashed}', 'admin', 1)")
+buyer_id_pre = int((sql(f"SELECT id FROM users WHERE email='{ACCOUNTS['u02']['email']}'") or [[0]])[0][0])
 other_id_pre = int((sql(f"SELECT id FROM users WHERE email='{ACCOUNTS['u03']['email']}'") or [[0]])[0][0])
 guest, seller, buyer, other, mgr, admin, newbie = (Client(n) for n in
                                                     ("guest", "seller", "buyer", "other", "mgr", "admin", "newbie"))
@@ -320,6 +321,50 @@ if RIMG and os.path.isdir(RIMG):
                open(os.path.join(RIMG, "ticket_0.jpg"), "rb").read()), (200, 201)) or {}
     st, ai, note = review(tk.get("id", 0))
     record(st != "active", "Tin bán vé không được tự duyệt", f"{st}/{ai} | {note[:160]}")
+
+# ================================================================ D3. Bán kính & điểm hẹn an toàn
+section("D3. Giao dịch theo bán kính & điểm hẹn an toàn")
+mp = check("Danh sách điểm hẹn công khai", guest.call("GET", "/api/marketplace/meeting-points"), 200) or []
+record(len(mp) >= 5 and all("lat" not in x for x in mp), "Có điểm hẹn, không trả tọa độ ra API công khai", f"{len(mp)} điểm")
+check("Khách tìm quanh đây phải đăng nhập", guest.call("GET", "/api/marketplace/nearby?radiusKm=1"), 401)
+check("Bán kính ngoài 1/2/5 km -> 422", buyer.call("GET", "/api/marketplace/nearby?radiusKm=3"), 422)
+check("Tọa độ sai -> 422", buyer.call("GET", "/api/marketplace/nearby?radiusKm=1&lat=200&lng=106"), 422)
+nb = check("Cư dân Tòa A tìm trong 1 km", buyer.call("GET", "/api/marketplace/nearby?radiusKm=1"), 200) or {}
+items_nb = nb.get("items") or []
+record(nb.get("origin", {}).get("label") == "Tòa A" and nb.get("origin", {}).get("source") == "building", "Điểm gốc là tòa KTX đã xác nhận", str(nb.get("origin")))
+record(len(items_nb) > 0 and all(x["distanceKm"] <= 1 for x in items_nb), "Mọi món đều trong 1 km", f"{len(items_nb)} món, xa nhất {max([x['distanceKm'] for x in items_nb] or [0])} km")
+record(all(x["sellerId"] != buyer_id_pre for x in items_nb), "Không liệt kê tin của chính mình", "ok")
+record(all("lat" not in x and "lng" not in x for x in items_nb), "Không lộ tọa độ người bán", "ok")
+record(any(x["buildingName"] == "Tòa B" for x in items_nb), "Thấy cả người bán Tòa B (~0.3 km)", ",".join(sorted({x['buildingName'] for x in items_nb})))
+far = check("Vị trí hiện tại cách khu KTX ~2.8 km, bán kính 2 km", buyer.call("GET", "/api/marketplace/nearby?radiusKm=2&lat=10.875&lng=106.78"), 200) or {}
+record(far.get("origin", {}).get("source") == "device" and len(far.get("items") or []) == 0, "Ngoài bán kính thì không có món nào", f"{len(far.get('items') or [])} món")
+far5 = check("Nới bán kính lên 5 km", buyer.call("GET", "/api/marketplace/nearby?radiusKm=5&lat=10.875&lng=106.78"), 200) or {}
+record(len(far5.get("items") or []) > 0, "Nới bán kính thì thấy món", f"{len(far5.get('items') or [])} món")
+outsider = Client("outsider")
+check("SV chưa ở KTX đăng nhập", outsider.login(ACCOUNTS["u14"]["email"], TEST_PW), 200)
+check("SV chưa ở KTX, không gửi vị trí -> 409", outsider.call("GET", "/api/marketplace/nearby?radiusKm=2"), 409, "NO_LOCATION")
+check("SV chưa ở KTX gửi vị trí hiện tại", outsider.call("GET", "/api/marketplace/nearby?radiusKm=2&lat=10.8502&lng=106.7801"), 200)
+tgt_b = next((x for x in items_nb if x["buildingName"] == "Tòa B"), None)
+if tgt_b:
+    sg = check("Gợi ý điểm hẹn cho người mua Tòa A – người bán Tòa B", buyer.call("POST", "/api/marketplace/meeting-suggestions", {"productId": tgt_b["id"]}), 200) or {}
+    sug = sg.get("suggestions") or []
+    record(len(sug) == 3 and sug[0]["openNow"] and sug[0]["buyerKm"] is not None and sug[0]["sellerKm"] is not None,
+           "3 gợi ý, điểm đầu đang mở, có khoảng cách cho cả hai bên", " | ".join(f"{x['name']} ({x['buyerKm']}/{x['sellerKm']} km)" for x in sug))
+    record(sg.get("buyerLabel") == "Tòa A" and sg.get("sellerLabel") == "Tòa B", "Nhãn vị trí theo tòa", f"{sg.get('buyerLabel')} / {sg.get('sellerLabel')}")
+    check("Gợi ý điểm hẹn thiếu CSRF -> 403", buyer.call("POST", "/api/marketplace/meeting-suggestions", {"productId": tgt_b["id"]}, csrf=False), (400, 403, 419))
+check("Gợi ý điểm hẹn cho tin không tồn tại -> 404", buyer.call("POST", "/api/marketplace/meeting-suggestions", {"productId": 99999999}), 404)
+check("Sinh viên vào trang quản lý điểm hẹn -> 403", buyer.call("GET", "/api/admin/campus/locations"), 403)
+loc = check("Quản lý KTX xem tọa độ & điểm hẹn", mgr.call("GET", "/api/admin/campus/locations"), 200) or {}
+record(len(loc.get("buildings") or []) >= 2, "Có danh sách tòa nhà kèm tọa độ", str([(b["name"], b["lat"]) for b in loc.get("buildings") or []]))
+check("Thêm điểm hẹn tọa độ sai -> 422", mgr.call("POST", "/api/admin/campus/meeting-points", {"name": "Điểm lỗi", "kind": "hall", "lat": 999, "lng": 106}), 422)
+check("Thêm điểm hẹn giờ sai -> 422", mgr.call("POST", "/api/admin/campus/meeting-points", {"name": "Điểm lỗi giờ", "kind": "hall", "lat": 10.85, "lng": 106.78, "openTime": "25:00", "closeTime": "08:00"}), 422)
+newp = check("Thêm điểm hẹn mới", mgr.call("POST", "/api/admin/campus/meeting-points", {"name": f"Sảnh hội trường QA{RUN}", "kind": "hall", "lat": 10.8503, "lng": 106.7803, "openTime": "07:00", "closeTime": "21:00", "hasCamera": True, "hasGuard": True, "note": "QA"}), 201) or {}
+record(any(x["name"].startswith("Sảnh hội trường QA") for x in guest.call("GET", "/api/marketplace/meeting-points")[1].get("data") or []), "Điểm mới xuất hiện cho sinh viên", "ok")
+check("Ẩn điểm hẹn", mgr.call("PUT", f"/api/admin/campus/meeting-points/{newp.get('id')}", {"name": f"Sảnh hội trường QA{RUN}", "kind": "hall", "lat": 10.8503, "lng": 106.7803, "openTime": "07:00", "closeTime": "21:00", "hasCamera": True, "hasGuard": True, "active": False}), 200)
+record(not any(x["name"].startswith("Sảnh hội trường QA") for x in guest.call("GET", "/api/marketplace/meeting-points")[1].get("data") or []), "Điểm đã ẩn không còn gợi ý", "ok")
+bid = (loc.get("buildings") or [{}])[0].get("id")
+check("Cập nhật tọa độ tòa sai -> 422", mgr.call("PUT", f"/api/admin/campus/buildings/{bid}/location", {"lat": "abc", "lng": 106}), 422)
+check("Cập nhật tọa độ tòa nhà", mgr.call("PUT", f"/api/admin/campus/buildings/{bid}/location", {"lat": 10.851, "lng": 106.779}), 200)
 
 # ================================================================ E. Mua bán
 section("E. Yêu thích, chat, trả giá, mua hàng, đánh giá")

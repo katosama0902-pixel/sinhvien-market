@@ -111,6 +111,10 @@ php scripts/seed-test-marketplace.php --database=sinhvien_market --confirm=sinhv
 # 3 ki-ốt, giường trống, hồ sơ chờ duyệt, thông báo. Chạy sau lệnh trên (cùng mật khẩu chung).
 php scripts/seed-demo-ktx.php --database=sinhvien_market --confirm=sinhvien_market
 
+# Tọa độ 2 tòa KTX + 5 điểm hẹn an toàn (tọa độ minh họa; sửa lại ở /admin/residence/meeting-points).
+# Cần đã chạy scripts/migrate.php (migration 20261203_campus_meeting_points.sql).
+Get-Content .\database\demo\meeting-points.sql -Raw | mysql -u root sinhvien_market
+
 # Tạo vector Gemini cho mọi sản phẩm đang bán (cần GEMINI_API_KEY)
 php scripts/index-marketplace-embeddings.php
 ```

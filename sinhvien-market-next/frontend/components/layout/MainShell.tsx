@@ -432,6 +432,11 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                           label: "Mặt bằng cho thuê KTX",
                           desc: "Ki-ốt dịch vụ sinh viên trong khuôn viên",
                         },
+                        {
+                          href: "/nearby",
+                          label: "Đồ cũ quanh tôi & điểm hẹn",
+                          desc: "Món đồ trong bán kính 1–5 km, điểm giao nhận an toàn",
+                        },
                       ].map((item) => (
                         <Link
                           key={item.href}

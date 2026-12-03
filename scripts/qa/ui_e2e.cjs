@@ -303,7 +303,7 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
   console.log("\n=== " + group + " ===");
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
   await apiLogin(mobile, ACC.u02.email);
-  const MOBILE = ["/", "/products", `/products/${foreign.id}`, "/products/create", "/transactions", "/chat", "/residence", "/residence/finance", "/residence/services", "/profile", "/requests"];
+  const MOBILE = ["/", "/products", "/nearby", `/products/${foreign.id}`, "/products/create", "/transactions", "/chat", "/residence", "/residence/finance", "/residence/services", "/profile", "/requests"];
   const overflow = [];
   for (const route of MOBILE) {
     const page = await mobile.newPage();
@@ -351,6 +351,53 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await shot(sp, "25-goi-y-gia-ban");
     const price = await sp.locator("input[type=number]").first().inputValue();
     return price ? `giá điền sẵn ${price}đ` : "không có dữ liệu so sánh (giá để trống)";
+  });
+
+  // ------------------------------------------------------------ 9. Bán kính & điểm hẹn
+  group = "UI-9. Đồ cũ quanh bạn & điểm hẹn an toàn";
+  console.log("\n=== " + group + " ===");
+  await step("Trang 'Đồ cũ quanh bạn' liệt kê món kèm khoảng cách", async () => {
+    await bp.goto(BASE + "/nearby", { waitUntil: "networkidle" });
+    const cards = bp.locator("[data-testid^='nearby-']");
+    await cards.first().waitFor({ timeout: 20000 });
+    const n1 = await cards.count();
+    await bp.getByRole("radio", { name: "1 km" }).click();
+    await bp.waitForLoadState("networkidle");
+    const badge = (await cards.first().innerText()).match(/~([\d.]+) km/);
+    await shot(bp, "26-do-cu-quanh-ban");
+    if (!badge) throw new Error("không thấy khoảng cách trên thẻ");
+    return `${n1} món trong 2 km; món đầu ~${badge[1]} km`;
+  });
+  await step("Dùng vị trí hiện tại ở xa (~2.8 km) -> không có món trong 1 km", async () => {
+    await buyerCtx.grantPermissions(["geolocation"], { origin: BASE });
+    await buyerCtx.setGeolocation({ latitude: 10.875, longitude: 106.78 });
+    await bp.getByRole("button", { name: /Dùng vị trí hiện tại/ }).click();
+    await bp.getByText(/Chưa có món nào trong 1 km/).waitFor({ timeout: 15000 });
+    await bp.getByRole("radio", { name: "5 km" }).click();
+    await bp.locator("[data-testid^='nearby-']").first().waitFor({ timeout: 15000 });
+    return "1 km: 0 món; 5 km: có món";
+  });
+  await step("Trang sản phẩm gợi ý điểm hẹn, bấm 'Hẹn ở đây' -> chat có sẵn lời nhắn", async () => {
+    const near = await (await buyerCtx.request.get(BASE + "/api/marketplace/nearby?radiusKm=1")).json();
+    const target = near.data.items.find((x) => x.buildingName === "Tòa A") ?? near.data.items[0];
+    await bp.goto(`${BASE}/products/${target.id}`, { waitUntil: "networkidle" });
+    await bp.getByRole("button", { name: /Gợi ý điểm hẹn/ }).click();
+    const panel = bp.getByRole("region", { name: "Điểm hẹn an toàn" });
+    await panel.locator("[data-testid^='meeting-point-']").first().waitFor({ timeout: 15000 });
+    await panel.scrollIntoViewIfNeeded();
+    await shot(bp, "27-diem-hen-an-toan");
+    const first = (await panel.locator("[data-testid^='meeting-point-'] p").first().innerText()).trim();
+    await panel.getByRole("button", { name: /Hẹn ở đây/ }).first().click();
+    await bp.waitForURL(/\/chat\/\d+/, { timeout: 20000 });
+    await bp.waitForFunction(() => (document.querySelector("textarea[aria-label='Nội dung tin nhắn']")?.value ?? "").includes("hẹn giao nhận"), null, { timeout: 10000 });
+    return `điểm đầu: ${first}`;
+  });
+  await step("Quản lý KTX mở trang điểm hẹn & tọa độ", async () => {
+    const mp = await mgrCtx.newPage();
+    await mp.goto(BASE + "/admin/residence/meeting-points", { waitUntil: "networkidle" });
+    await mp.getByText("Thư viện trung tâm – sảnh tầng 1").waitFor({ timeout: 15000 });
+    await shot(mp, "28-ql-diem-hen");
+    await mp.close();
   });
 
   record(spIssues.length + bpIssues.length === 0, "Không có lỗi JS/API 5xx trong các luồng thao tác", [...spIssues, ...bpIssues].slice(0, 4).join(" | "));

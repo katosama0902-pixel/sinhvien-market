@@ -6,6 +6,7 @@ import {
   Building2,
   CreditCard,
   Gauge,
+  MapPin,
   Megaphone,
   Wrench,
 } from "lucide-react";
@@ -36,6 +37,11 @@ const ADMIN_KTX_NAV = [
     href: "/admin/residence/notices",
     label: "Thông báo & Nội quy",
     icon: Megaphone,
+  },
+  {
+    href: "/admin/residence/meeting-points",
+    label: "Điểm hẹn & tọa độ",
+    icon: MapPin,
   },
 ];
 

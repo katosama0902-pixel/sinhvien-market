@@ -233,6 +233,13 @@ $router->post('api/marketplace/requests/{id}/matches', 'BuyerRequestApi', 'match
 // Smart (semantic) product search — one search box; text for guests, image needs login.
 $router->post('api/marketplace/smart-search', 'SmartSearchApi', 'search');
 $router->post('api/marketplace/price-advice', 'PriceAdviceApi', 'advise');
+$router->get('api/marketplace/meeting-points', 'CampusLocationApi', 'meetingPoints');
+$router->get('api/marketplace/nearby', 'CampusLocationApi', 'nearby');
+$router->post('api/marketplace/meeting-suggestions', 'CampusLocationApi', 'suggestions');
+$router->get('api/admin/campus/locations', 'CampusLocationApi', 'adminLocations');
+$router->post('api/admin/campus/meeting-points', 'CampusLocationApi', 'saveMeetingPoint');
+$router->put('api/admin/campus/meeting-points/{id}', 'CampusLocationApi', 'saveMeetingPoint');
+$router->put('api/admin/campus/buildings/{id}/location', 'CampusLocationApi', 'setBuildingLocation');
 $router->get('api/products/search', 'Product', 'apiSearch');
 $router->get('api/auction/price', 'Auction', 'apiPrice');
 

@@ -252,11 +252,18 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
   });
   await step("Tiêu đề sản phẩm chứa HTML hiển thị nguyên văn, không thực thi", async () => {
     const victim = list.data.find((p) => p.sellerId !== meId && p.id !== foreign.id);
-    execFileSync(MYSQL[0], [...MYSQL.slice(1), "-e", `UPDATE products SET title = CONCAT('<img src=x onerror="window.__xss=1"> ', title) WHERE id = ${victim.id}`]);
-    await sp.goto(`${BASE}/products/${victim.id}`, { waitUntil: "networkidle" });
-    const flag = await sp.evaluate(() => window.__xss);
-    const literal = await sp.getByText('<img src=x onerror="window.__xss=1">').first().isVisible();
-    await shot(sp, "22-xss-hien-thi-an-toan");
+    const payload = '<img src=x onerror="window.__xss=1"> ';
+    execFileSync(MYSQL[0], [...MYSQL.slice(1), "-e", `UPDATE products SET title = CONCAT('${payload}', title) WHERE id = ${victim.id}`]);
+    let flag, literal;
+    try {
+      await sp.goto(`${BASE}/products/${victim.id}`, { waitUntil: "networkidle" });
+      flag = await sp.evaluate(() => window.__xss);
+      literal = await sp.getByText('<img src=x onerror="window.__xss=1">').first().isVisible();
+      await shot(sp, "22-xss-hien-thi-an-toan");
+    } finally {
+      // Put the real title back so the demo catalog is not left showing the test payload.
+      execFileSync(MYSQL[0], [...MYSQL.slice(1), "-e", `UPDATE products SET title = SUBSTRING(title, ${payload.length + 1}) WHERE id = ${victim.id} AND title LIKE '${payload}%'`]);
+    }
     if (flag || dialog) throw new Error("script đã chạy!");
     if (!literal) throw new Error("không thấy chuỗi HTML hiển thị dạng chữ");
     return "hiển thị dạng chữ, không chạy";

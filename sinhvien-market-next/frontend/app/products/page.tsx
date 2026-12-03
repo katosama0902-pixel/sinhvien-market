@@ -25,9 +25,9 @@ import {
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
 import {
   getMarketplaceCategories,
-  getMarketplaceProducts,
+  getMarketplaceProductPage,
 } from "@/lib/api/marketplace";
-import type { MarketplaceProduct } from "@/lib/api/marketplace";
+import type { MarketplaceProduct, MarketplaceProductFilters } from "@/lib/api/marketplace";
 import {
   FALLBACK_REASON_LABEL,
   HEADER_IMAGE_KEY,
@@ -245,6 +245,14 @@ function ProductsCatalogInner() {
 
   const [loading, setLoading] = useState(true);
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
+  // Classic list paging: total across pages, last page loaded, and the "Xem thêm" request.
+  const [productTotal, setProductTotal] = useState(0);
+  const [productPage, setProductPage] = useState(1);
+  const [hasMoreProducts, setHasMoreProducts] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [loadMoreError, setLoadMoreError] = useState("");
+  // Bumped whenever the filters change so a slow "Xem thêm" for old filters is dropped.
+  const listGeneration = useRef(0);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [loadError, setLoadError] = useState("");
 
@@ -328,23 +336,34 @@ function ProductsCatalogInner() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [smartActive, activeQuery, imageDataUrl, categoryId, conditionFilter, priceMax, typeFilter, flexible, nearMe, searchNonce]);
 
-  // Classic browsing (no query): the moderated product list.
+  function listFilters(): MarketplaceProductFilters {
+    return {
+      keyword: smartEnabled ? "" : keyword,
+      categoryId: categoryId || undefined,
+      type: typeFilter || undefined,
+      condition: conditionFilter || undefined,
+      priceMin: priceMin ? Number(priceMin) : undefined,
+      priceMax: priceMax ? Number(priceMax) : undefined,
+    };
+  }
+
+  // Classic browsing (no query): the moderated product list, first page.
   useEffect(() => {
     if (smartActive) return;
     let active = true;
+    const generation = ++listGeneration.current;
     const timer = window.setTimeout(() => {
       setLoading(true);
       setLoadError("");
-      getMarketplaceProducts({
-        keyword: smartEnabled ? "" : keyword,
-        categoryId: categoryId || undefined,
-        type: typeFilter || undefined,
-        condition: conditionFilter || undefined,
-        priceMin: priceMin ? Number(priceMin) : undefined,
-        priceMax: priceMax ? Number(priceMax) : undefined,
-      })
-        .then((productList) => {
-          if (active) setProducts(productList);
+      setLoadMoreError("");
+      setLoadingMore(false);
+      getMarketplaceProductPage(listFilters(), 1)
+        .then((page) => {
+          if (!active || generation !== listGeneration.current) return;
+          setProducts(page.products);
+          setProductTotal(page.total);
+          setProductPage(1);
+          setHasMoreProducts(page.hasMore);
         })
         .catch((error: unknown) => {
           if (!active) return;
@@ -360,7 +379,36 @@ function ProductsCatalogInner() {
       active = false;
       window.clearTimeout(timer);
     };
+    // listFilters() reads exactly these values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [smartActive, smartEnabled, keyword, categoryId, typeFilter, conditionFilter, priceMin, priceMax]);
+
+  async function loadMoreProducts() {
+    if (loadingMore || !hasMoreProducts) return;
+    const generation = listGeneration.current;
+    const nextPage = productPage + 1;
+    setLoadingMore(true);
+    setLoadMoreError("");
+    try {
+      const page = await getMarketplaceProductPage(listFilters(), nextPage);
+      if (generation !== listGeneration.current) return;
+      setProducts((current) => {
+        // A listing bumped between requests can shift into the next page: skip repeats.
+        const seen = new Set(current.map((p) => p.id));
+        return [...current, ...page.products.filter((p) => !seen.has(p.id))];
+      });
+      setProductTotal(page.total);
+      setProductPage(nextPage);
+      setHasMoreProducts(page.hasMore);
+    } catch (error: unknown) {
+      if (generation !== listGeneration.current) return;
+      setLoadMoreError(
+        error instanceof Error ? error.message : "Không thể tải thêm sản phẩm.",
+      );
+    } finally {
+      if (generation === listGeneration.current) setLoadingMore(false);
+    }
+  }
 
   // The header search box (MainShell) navigates here with ?q= or ?aiImage=<ts>
   // (image kept in sessionStorage). Follow it even when already on /products,
@@ -765,7 +813,9 @@ function ProductsCatalogInner() {
               <p className="mt-0.5 text-xs text-muted">
                 {smartActive
                   ? `${shownCount} sản phẩm phù hợp, sắp xếp theo mức độ khớp với nhu cầu`
-                  : `Hiển thị ${shownCount} sản phẩm đã được Admin kiểm duyệt`}
+                  : productTotal > shownCount
+                    ? `Đang hiển thị ${shownCount} / ${productTotal} sản phẩm đã được Admin kiểm duyệt`
+                    : `${shownCount} sản phẩm đã được Admin kiểm duyệt`}
               </p>
             </div>
             {smartActive && (
@@ -897,11 +947,35 @@ function ProductsCatalogInner() {
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {products.map((p) => (
-                <ProductCard key={p.id} p={p} />
-              ))}
-            </div>
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="product-list">
+                {products.map((p) => (
+                  <ProductCard key={p.id} p={p} />
+                ))}
+              </div>
+              {(hasMoreProducts || loadMoreError) && (
+                <div className="mt-6 flex flex-col items-center gap-2">
+                  {loadMoreError && (
+                    <p className="text-xs font-semibold text-red-600" role="alert">
+                      {loadMoreError}
+                    </p>
+                  )}
+                  {hasMoreProducts && (
+                    <button
+                      type="button"
+                      onClick={() => void loadMoreProducts()}
+                      disabled={loadingMore}
+                      data-testid="load-more-products"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-2xl border-2 border-border bg-surface px-5 py-2.5 text-sm font-bold text-fg transition hover:border-primary/50 disabled:cursor-wait disabled:opacity-60"
+                    >
+                      {loadingMore
+                        ? "Đang tải…"
+                        : `Xem thêm (còn ${Math.max(productTotal - products.length, 0)} sản phẩm)`}
+                    </button>
+                  )}
+                </div>
+              )}
+            </>
           )}
         </div>
       </div>

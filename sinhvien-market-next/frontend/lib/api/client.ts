@@ -56,10 +56,11 @@ export async function getCsrfToken(): Promise<string> {
   return token;
 }
 
-export async function apiRequest<T>(
+/** Same as apiRequest but keeps the whole success body, e.g. list paging in `meta`. */
+export async function apiRequestEnvelope<T>(
   path: string,
   { method = "GET", body, timeoutMs = API_TIMEOUT_MS }: RequestOptions = {},
-): Promise<T> {
+): Promise<{ data: T; meta?: unknown }> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -129,5 +130,12 @@ export async function apiRequest<T>(
     );
   }
 
-  return (json as { data: T }).data;
+  return json as { data: T; meta?: unknown };
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  return (await apiRequestEnvelope<T>(path, options)).data;
 }

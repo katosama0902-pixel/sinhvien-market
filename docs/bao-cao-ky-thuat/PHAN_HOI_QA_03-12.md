@@ -58,6 +58,25 @@ Số bước API thay đổi nhẹ giữa các vòng vì bước "Admin duyệt 
 
 Test hồi quy mới: nhóm **R** trong `scripts/qa/full_e2e.py`, nhóm **UI-10** trong `scripts/qa/ui_e2e.cjs`, và `tests/Unit/QaRegressionHelpersTest.php`.
 
+### Bổ sung: trang Sản phẩm chỉ hiện 50 tin
+
+Phát hiện khi chạy thử: trang `/products` chỉ tải 50 tin mới nhất (API giới hạn 50 tin/lần) và không có cách xem tiếp, nên 61/111 tin đang bán chỉ tìm được qua tìm kiếm hoặc lọc. Dòng "Hiển thị 50 sản phẩm đã được Admin kiểm duyệt" còn dễ làm người xem hiểu là chỉ có 50 tin được duyệt.
+
+Đã sửa:
+
+- API `GET /api/marketplace/products` trả thêm `meta = {total, page, limit, hasMore}`, tính theo đúng bộ lọc đang chọn. `data` giữ nguyên dạng cũ.
+- Trang Sản phẩm có nút **"Xem thêm (còn N sản phẩm)"**, mỗi lần tải thêm 50 tin cho đến hết. Dòng mô tả đổi thành "Đang hiển thị 50 / 111 sản phẩm đã được Admin kiểm duyệt".
+- Test mới: 3 bước API (tổng số khớp qua mọi trang, `hasMore`, tổng theo danh mục) và 1 bước trình duyệt (bấm "Xem thêm" đến khi hiện đủ 111/111 tin).
+
+Kiểm tra lại sau khi sửa, 2 vòng:
+
+| Vòng | API đầu – cuối | Trình duyệt |
+|---|---|---|
+| 5 | 379/380 | 43/43 |
+| 6 | 380/380 | 43/43 |
+
+Bước hỏng ở vòng 5 là "Ảnh hợp lệ được duyệt tự động": Gemini không trả lời kịp nên tin chuyển sang chờ admin duyệt, đúng cơ chế an toàn. Bước này không liên quan tới thay đổi và đã qua ở vòng 6. PHPUnit 130/130, Vitest 57/57, ESLint và TypeScript 0 lỗi.
+
 ## 4. Cần nhóm quyết định
 
 1. **BUG-03:** giữ thiết kế hiện tại (quản lý KTX đăng nhập ở cổng sinh viên) và chỉ sửa thông báo ở cổng admin thành "Tài khoản này đăng nhập ở cổng sinh viên", hay cho phép quản lý KTX đăng nhập ở cả cổng admin?

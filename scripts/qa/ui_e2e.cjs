@@ -82,6 +82,33 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     if (stat[1] < 20) throw new Error(`chỉ ${stat[1]}/${stat[0]} ảnh tải được`);
     return `${stat[1]}/${stat[0]} ảnh tải thành công`;
   });
+  await step("Trang Sản phẩm: nút 'Xem thêm' tải đủ mọi tin đang bán", async () => {
+    // Regression: the list used to stop at the first 50 listings with no way to see the rest.
+    const meta = (await (await sellerCtx.request.get(BASE + "/api/marketplace/products?limit=50")).json()).meta;
+    const total = meta && meta.total;
+    if (!(total > 50)) throw new Error(`cần >50 tin để kiểm tra, API báo total=${total}`);
+    await sp.goto(BASE + "/products", { waitUntil: "networkidle" });
+    const cards = sp.locator("[data-testid='product-list'] > *");
+    await cards.first().waitFor({ timeout: 15000 });
+    const subtitle = await sp.getByText(/Đang hiển thị \d+ \/ \d+ sản phẩm/).textContent();
+    if (!subtitle.includes(`50 / ${total}`)) throw new Error(`dòng tổng số sai: "${subtitle}"`);
+    const more = sp.getByTestId("load-more-products");
+    let clicks = 0;
+    while (await more.isVisible()) {
+      const before = await cards.count();
+      await more.click();
+      await sp.waitForFunction(
+        (n) => document.querySelectorAll("[data-testid='product-list'] > *").length > n,
+        before,
+        { timeout: 15000 },
+      );
+      if (++clicks > 10) throw new Error("bấm 'Xem thêm' quá 10 lần");
+    }
+    const shown = await cards.count();
+    if (shown !== total) throw new Error(`hiện ${shown}/${total} tin sau ${clicks} lần bấm`);
+    await shot(sp, "01c-xem-them");
+    return `${shown}/${total} tin sau ${clicks} lần bấm 'Xem thêm'`;
+  });
   await step("Đăng nhập sai mật khẩu báo lỗi", async () => {
     await sp.goto(BASE + "/login", { waitUntil: "networkidle" });
     await sp.locator("#email").fill(ACC.u04.email);

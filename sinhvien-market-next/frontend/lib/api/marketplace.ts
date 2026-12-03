@@ -9,7 +9,7 @@ import {
   getDashboardStats,
 } from "./admin";
 import { getCurrentUser } from "./auth";
-import { apiRequest } from "./client";
+import { apiRequest, apiRequestEnvelope } from "./client";
 import type {
   AdminBanner,
   AdminCategory,
@@ -525,8 +525,48 @@ export async function getMarketplaceProducts(
     return scored;
   }
 
+  return apiRequest<MarketplaceProduct[]>(
+    `/marketplace/products?${productListQuery(filters, 1)}`,
+  );
+}
+
+/** Page size of the public product list (the API caps `limit` at 50). */
+export const PRODUCT_PAGE_SIZE = 50;
+
+export interface MarketplaceProductPage {
+  products: MarketplaceProduct[];
+  /** Number of active listings matching the filters, across all pages. */
+  total: number;
+  hasMore: boolean;
+}
+
+/** One page of the moderated product list, with the total so the UI can offer "Xem thêm". */
+export async function getMarketplaceProductPage(
+  filters: MarketplaceProductFilters = {},
+  page = 1,
+): Promise<MarketplaceProductPage> {
+  if (USE_MOCK) {
+    const products = await getMarketplaceProducts(filters);
+    return { products, total: products.length, hasMore: false };
+  }
+  const res = await apiRequestEnvelope<MarketplaceProduct[]>(
+    `/marketplace/products?${productListQuery(filters, page)}`,
+  );
+  const meta = (res.meta ?? {}) as { total?: unknown; hasMore?: unknown };
+  const products = res.data;
+  const loaded = (page - 1) * PRODUCT_PAGE_SIZE + products.length;
+  const total = typeof meta.total === "number" ? meta.total : loaded;
+  const hasMore =
+    typeof meta.hasMore === "boolean"
+      ? meta.hasMore
+      : products.length === PRODUCT_PAGE_SIZE;
+  return { products, total, hasMore };
+}
+
+function productListQuery(filters: MarketplaceProductFilters, page: number): string {
   const search = new URLSearchParams();
-  search.set("limit", "50");
+  search.set("limit", String(PRODUCT_PAGE_SIZE));
+  if (page > 1) search.set("page", String(page));
   if (filters.keyword?.trim()) search.set("q", filters.keyword.trim());
   if (filters.categoryId) search.set("category", String(filters.categoryId));
   if (filters.type) search.set("type", filters.type);
@@ -538,8 +578,7 @@ export async function getMarketplaceProducts(
     search.set("priceMax", String(filters.priceMax));
   }
 
-  const query = search.size > 0 ? `?${search.toString()}` : "";
-  return apiRequest<MarketplaceProduct[]>(`/marketplace/products${query}`);
+  return search.toString();
 }
 
 export async function getMarketplaceProduct(

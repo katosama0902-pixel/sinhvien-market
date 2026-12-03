@@ -118,7 +118,8 @@ class MarketplaceApiController extends ApiController
      *
      * Query filters: q, category, type, condition, priceMin, priceMax.
      * Optional page/limit default to 1/12; limit is capped at 50.
-     * data is an array of public MarketplaceProduct DTOs.
+     * data is an array of public MarketplaceProduct DTOs; meta = {total, page, limit, hasMore}
+     * (total = active listings matching the filters, across all pages).
      */
     public function products(): void
     {
@@ -173,10 +174,24 @@ class MarketplaceApiController extends ApiController
             );
         }
 
-        $this->success(array_map(
+        $total = $this->products->countListed(
+            $keyword,
+            $categoryId,
+            $condition,
+            $priceMin,
+            $priceMax,
+            $type
+        );
+
+        $this->successWithMeta(array_map(
             fn (array $product): array => $this->productDto($product),
             $rows
-        ));
+        ), [
+            'total' => $total,
+            'page' => $page,
+            'limit' => $limit,
+            'hasMore' => $offset + count($rows) < $total,
+        ]);
     }
 
     /**

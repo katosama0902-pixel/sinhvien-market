@@ -39,26 +39,9 @@ class Product extends Model
                 WHERE p.status = "active"';
         $params = [];
 
-        if ($categoryId > 0) {
-            $sql .= ' AND p.category_id = ?';
-            $params[] = $categoryId;
-        }
-        if ($condition !== '' && in_array($condition, ['new', 'like_new', 'used', 'worn'])) {
-            $sql .= ' AND p.condition = ?';
-            $params[] = $condition;
-        }
-        if ($priceMin > 0) {
-            $sql .= ' AND p.price >= ?';
-            $params[] = $priceMin;
-        }
-        if ($priceMax > 0) {
-            $sql .= ' AND p.price <= ?';
-            $params[] = $priceMax;
-        }
-        if (in_array($type, ['sale', 'exchange', 'auction'], true)) {
-            $sql .= ' AND p.type = ?';
-            $params[] = $type;
-        }
+        [$filterSql, $filterParams] = $this->listFilterSql($categoryId, $condition, $priceMin, $priceMax, $type);
+        $sql .= $filterSql;
+        $params = array_merge($params, $filterParams);
 
         // Sắp xếp theo thời điểm mới nhất giữa created_at và bumped_at
         $sql .= ' ORDER BY GREATEST(p.created_at, COALESCE(p.bumped_at, \'2000-01-01\')) DESC LIMIT ? OFFSET ?';
@@ -87,6 +70,43 @@ class Product extends Model
 
         $params = [$keyword, $keyword];
 
+        [$filterSql, $filterParams] = $this->listFilterSql($categoryId, $condition, $priceMin, $priceMax, $type);
+        $sql .= $filterSql;
+        $params = array_merge($params, $filterParams);
+
+        $sql .= ' ORDER BY score DESC LIMIT ? OFFSET ?';
+        $params[] = $limit;
+        $params[] = $offset;
+
+        return $this->query($sql, $params);
+    }
+
+    /**
+     * Số tin active khớp bộ lọc (và từ khóa nếu có): cùng điều kiện với getActive()/search(),
+     * để trang danh sách biết còn bao nhiêu tin chưa tải.
+     */
+    public function countListed(string $keyword = '', int $categoryId = 0, string $condition = '', int $priceMin = 0, int $priceMax = 0, string $type = ''): int
+    {
+        $sql = 'SELECT COUNT(*) FROM products p WHERE p.status = "active"';
+        $params = [];
+        if ($keyword !== '') {
+            $sql .= ' AND MATCH(p.title, p.description) AGAINST(? IN NATURAL LANGUAGE MODE)';
+            $params[] = $keyword;
+        }
+        [$filterSql, $filterParams] = $this->listFilterSql($categoryId, $condition, $priceMin, $priceMax, $type);
+
+        return $this->count($sql . $filterSql, array_merge($params, $filterParams));
+    }
+
+    /**
+     * Điều kiện lọc chung của danh sách công khai.
+     *
+     * @return array{0: string, 1: list<int|string>}
+     */
+    private function listFilterSql(int $categoryId, string $condition, int $priceMin, int $priceMax, string $type): array
+    {
+        $sql = '';
+        $params = [];
         if ($categoryId > 0) {
             $sql .= ' AND p.category_id = ?';
             $params[] = $categoryId;
@@ -108,11 +128,7 @@ class Product extends Model
             $params[] = $type;
         }
 
-        $sql .= ' ORDER BY score DESC LIMIT ? OFFSET ?';
-        $params[] = $limit;
-        $params[] = $offset;
-
-        return $this->query($sql, $params);
+        return [$sql, $params];
     }
 
     /**

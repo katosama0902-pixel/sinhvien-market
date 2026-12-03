@@ -26,6 +26,20 @@ abstract class ApiController extends Controller
     }
 
     /**
+     * 200 OK kèm `meta` (vd. phân trang: total, page, limit, hasMore). `data` giữ nguyên dạng
+     * như success(), nên client cũ chỉ đọc `data` vẫn chạy.
+     */
+    protected function successWithMeta(mixed $data, array $meta, string $message = ''): never
+    {
+        $this->sendJson([
+            'success' => true,
+            'data'    => $data,
+            'meta'    => $meta,
+            'message' => $message,
+        ], 200);
+    }
+
+    /**
      * 201 Created — Tạo mới thành công
      */
     protected function created(mixed $data = null, string $message = 'Tạo thành công.'): never

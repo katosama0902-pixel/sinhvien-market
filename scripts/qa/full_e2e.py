@@ -172,11 +172,25 @@ record(len(cats) >= 5, "Có đủ danh mục", f"{len(cats)} danh mục")
 plist = items(check("Danh sách sản phẩm (trang 1, 12 tin)", guest.call("GET", "/api/marketplace/products"), 200))
 record(len(plist) == 12, "Phân trang mặc định 12 tin/trang", f"{len(plist)} tin")
 plist = []
+page_metas = []
 for page in range(1, 5):
-    chunk = items(guest.call("GET", f"/api/marketplace/products?limit=50&page={page}")[1].get("data"))
+    body = guest.call("GET", f"/api/marketplace/products?limit=50&page={page}")[1]
+    chunk = items(body.get("data"))
+    page_metas.append(body.get("meta") or {})
     plist += chunk
     if len(chunk) < 50:
         break
+# Trang /products chỉ tải 50 tin/lần: meta.total + hasMore là thứ cho nút "Xem thêm" tải đủ.
+pm_total = page_metas[0].get("total")
+record(pm_total == len(plist) and len({p["id"] for p in plist}) == len(plist),
+       "meta.total khớp số tin thực tế qua mọi trang (không trùng)", f"total={pm_total}, tải được {len(plist)}")
+record(all(m.get("hasMore") is True for m in page_metas[:-1]) and page_metas[-1].get("hasMore") is False,
+       "meta.hasMore đúng ở mọi trang", str([m.get("hasMore") for m in page_metas]))
+cat_body = guest.call("GET", f"/api/marketplace/products?limit=50&category={plist[0]['categoryId']}")[1]
+cat_total = (cat_body.get("meta") or {}).get("total")
+record(isinstance(cat_total, int) and cat_total == sum(1 for p in plist if p["categoryId"] == plist[0]["categoryId"])
+       and len(items(cat_body.get("data"))) == min(cat_total, 50),
+       "meta.total theo bộ lọc danh mục", str(cat_body.get("meta")))
 check("Lọc theo loại + khoảng giá", guest.call("GET", "/api/marketplace/products?type=sale&priceMin=100000&priceMax=500000"), 200)
 check("Khoảng giá ngược -> 422", guest.call("GET", "/api/marketplace/products?priceMin=500000&priceMax=1000"), 422)
 record(len(plist) >= 100, "Danh sách có ≥100 tin đang bán", f"{len(plist)} tin")

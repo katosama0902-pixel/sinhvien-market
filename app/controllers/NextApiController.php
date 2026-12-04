@@ -92,7 +92,7 @@ class NextApiController extends ApiController
         $_SESSION['verify_role'] = 'student';
         unset($_SESSION['otp_fail_count'], $_SESSION['otp_resend_count'], $_SESSION['otp_resend_first_at']);
         try {
-            Mailer::send($email, 'Xác minh tài khoản SinhVienMarket', EmailTemplate::otpVerify($name, $otp, 15));
+            Mailer::sendOrFail($email, 'Xác minh tài khoản SinhVienMarket', EmailTemplate::otpVerify($name, $otp, 15));
         } catch (\Throwable $e) {
             error_log('API registration OTP mail failed for user ' . $userId . ': ' . $e->getMessage());
             $this->error('OTP_DELIVERY_FAILED', 'Tài khoản đã được tạo nhưng không thể gửi mã xác minh. Vui lòng thử đăng nhập để gửi lại mã.', 503);
@@ -208,7 +208,7 @@ class NextApiController extends ApiController
             $_SESSION['verify_role'] = $role;
             unset($_SESSION['otp_fail_count'], $_SESSION['otp_resend_count'], $_SESSION['otp_resend_first_at']);
             try {
-                Mailer::send($email, 'Xác minh tài khoản SinhVienMarket', EmailTemplate::otpVerify($user['name'], $otp, 15));
+                Mailer::sendOrFail($email, 'Xác minh tài khoản SinhVienMarket', EmailTemplate::otpVerify($user['name'], $otp, 15));
             } catch (\Throwable $e) {
                 error_log('API OTP mail failed for user ' . (int)$user['id'] . ': ' . $e->getMessage());
                 $this->error('OTP_DELIVERY_FAILED', 'Không thể gửi mã xác minh. Vui lòng thử lại hoặc dùng trang xác minh.', 503);
@@ -340,7 +340,7 @@ class NextApiController extends ApiController
         $_SESSION['otp_resend_first_at'] = $firstAt ?: time();
         $_SESSION['otp_resend_count'] = $count + 1;
         try {
-            Mailer::send($email, 'Xác minh tài khoản SinhVienMarket', EmailTemplate::otpVerify($user['name'], $otp, 15));
+            Mailer::sendOrFail($email, 'Xác minh tài khoản SinhVienMarket', EmailTemplate::otpVerify($user['name'], $otp, 15));
         } catch (\Throwable $e) {
             error_log('API OTP resend failed for user ' . (int)$user['id'] . ': ' . $e->getMessage());
             $this->error('OTP_DELIVERY_FAILED', 'Không thể gửi lại mã xác minh.', 503);
@@ -418,7 +418,7 @@ class NextApiController extends ApiController
         $appUrl = rtrim((string)($_ENV['APP_URL'] ?? 'http://localhost/sinhvien-market'), '/');
         $resetLink = $appUrl . '/reset-password?token=' . rawurlencode($token) . '&email=' . rawurlencode($email);
         try {
-            Mailer::send($email, 'Khôi phục mật khẩu SinhVienMarket', EmailTemplate::resetPassword($user['name'], $resetLink));
+            Mailer::sendOrFail($email, 'Khôi phục mật khẩu SinhVienMarket', EmailTemplate::resetPassword($user['name'], $resetLink));
         } catch (\Throwable $e) {
             error_log('API password reset mail failed for user ' . (int)$user['id'] . ': ' . $e->getMessage());
             $this->error('RESET_EMAIL_FAILED', 'Không thể gửi liên kết đặt lại mật khẩu. Vui lòng thử lại.', 503);

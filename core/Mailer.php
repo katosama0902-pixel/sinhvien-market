@@ -41,16 +41,28 @@ class Mailer
         $pass = $_ENV['MAIL_PASS'] ?? '';
         $port = $_ENV['MAIL_PORT'] ?? 587;
         
-        // Cố tình log hoặc giả lập nếu không có mật khẩu Gmail được cấu hình:
+        // Chưa cấu hình SMTP (MAIL_USER/MAIL_PASS):
+        // - máy dev/demo: ghi cả nội dung thư (kèm mã OTP / link) vào storage/logs/mock_mail.log
+        //   để vẫn đăng ký, xác minh được. File nằm ngoài web root và đã gitignore (V6-001).
+        // - production: báo thất bại thật, không giả vờ "đã gửi" khiến người dùng chờ mã không bao giờ tới.
         if (empty($user) || empty($pass)) {
-            // V6-001 fix: ghi vào storage/logs/ thay vì web root để tránh lộ OTP qua browser
+            $env = $_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'production');
+            if (!in_array($env, ['local', 'development', 'testing', 'demo'], true)) {
+                error_log('Mail not sent: MAIL_USER/MAIL_PASS are not configured.');
+                return false;
+            }
             $logDir = ROOT . '/storage/logs';
             if (!is_dir($logDir)) {
                 mkdir($logDir, 0755, true);
             }
-            $log = date('Y-m-d H:i:s') . " [MOCK MAIL]: To=$to, Subject=$subject\n";
+            $text = trim((string)preg_replace('/\s+/u', ' ', html_entity_decode(
+                strip_tags((string)preg_replace('/<(br|\/p|\/div|\/tr|\/h\d)\b[^>]*>/i', "\n", $body)),
+                ENT_QUOTES | ENT_HTML5,
+                'UTF-8'
+            )));
+            $log = date('Y-m-d H:i:s') . " [MOCK MAIL]: To=$to, Subject=$subject\n    $text\n";
             file_put_contents($logDir . '/mock_mail.log', $log, FILE_APPEND);
-            return true; // Giả lập gửi thành công
+            return true;
         }
 
         try {
@@ -84,6 +96,17 @@ class Mailer
         } catch (Exception $e) {
             error_log("Mail error: {$mail->ErrorInfo}");
             return false;
+        }
+    }
+
+    /**
+     * Như send() nhưng ném lỗi khi không gửi được, cho các luồng mà người dùng phải nhận được thư
+     * (OTP, đặt lại mật khẩu): API trả lỗi rõ ràng thay vì báo "đã gửi".
+     */
+    public static function sendOrFail(string $to, string $subject, string $body): void
+    {
+        if (!self::send($to, $subject, $body)) {
+            throw new \RuntimeException('Mail delivery failed');
         }
     }
 }

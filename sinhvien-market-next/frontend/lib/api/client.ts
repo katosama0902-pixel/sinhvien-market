@@ -10,6 +10,11 @@ interface RequestOptions {
 
 let csrfToken: string | null = null;
 
+/** Drop the cached token, e.g. after logout destroyed the PHP session it belonged to. */
+export function resetCsrfToken(): void {
+  csrfToken = null;
+}
+
 /** Session CSRF token (cached); also used by the realtime channel authorizer. */
 export async function getCsrfToken(): Promise<string> {
   if (csrfToken) return csrfToken;
@@ -59,8 +64,10 @@ export async function getCsrfToken(): Promise<string> {
 /** Same as apiRequest but keeps the whole success body, e.g. list paging in `meta`. */
 export async function apiRequestEnvelope<T>(
   path: string,
-  { method = "GET", body, timeoutMs = API_TIMEOUT_MS }: RequestOptions = {},
+  options: RequestOptions = {},
+  csrfRetried = false,
 ): Promise<{ data: T; meta?: unknown }> {
+  const { method = "GET", body, timeoutMs = API_TIMEOUT_MS } = options;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
 
@@ -114,6 +121,13 @@ export async function apiRequestEnvelope<T>(
 
   if (!res.ok) {
     const err = (json as Partial<ApiErrorBody> | null)?.error;
+    // The cached CSRF token belongs to a PHP session that no longer exists (logout,
+    // idle expiry, server restart). The API rejects before doing anything, so fetch a
+    // token for the current session and send the same request once more.
+    if (err?.code === "INVALID_CSRF" && method !== "GET" && !csrfRetried) {
+      csrfToken = null;
+      return apiRequestEnvelope<T>(path, options, true);
+    }
     if (err?.code && err.message) {
       throw new ApiError(err.code, err.message, {
         status: res.status,

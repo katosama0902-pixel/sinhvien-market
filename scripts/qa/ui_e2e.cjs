@@ -116,6 +116,26 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await sp.locator("button[type=submit]").first().click();
     await sp.getByText(/không chính xác|sai/i).first().waitFor({ timeout: 10000 });
   });
+  await step("Đăng nhập vẫn được khi phiên PHP đổi lúc trang đang mở (token CSRF cũ)", async () => {
+    // Regression: the tab kept its first CSRF token, so after a server restart / idle expiry /
+    // logout the form only showed "Token bảo mật không hợp lệ hoặc đã hết hạn" until a reload.
+    const ctx = await browser.newContext();
+    try {
+      const p = await ctx.newPage();
+      await p.goto(BASE + "/login", { waitUntil: "networkidle" });
+      await p.locator("#email").fill(ACC.u04.email);
+      await p.locator("#password").fill("sai-mat-khau-qa");
+      await p.locator("button[type=submit]").first().click();
+      await p.waitForTimeout(1500);
+      await ctx.clearCookies();
+      await p.locator("#password").fill(PW);
+      await p.locator("button[type=submit]").first().click();
+      await p.waitForURL((u) => !/\/login/.test(u.pathname), { timeout: 20000 });
+      return "đăng nhập thành công sau khi mất phiên: " + p.url().replace(BASE, "");
+    } finally {
+      await ctx.close();
+    }
+  });
   await step("Đăng nhập qua form", async () => {
     await sp.locator("#email").fill(ACC.u04.email);
     await sp.locator("#password").fill(PW);

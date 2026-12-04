@@ -1,5 +1,5 @@
 import { USE_MOCK } from "@/lib/config";
-import { apiRequest } from "./client";
+import { apiRequest, resetCsrfToken } from "./client";
 import {
   ApiError,
   type AuthUser,
@@ -98,7 +98,12 @@ export async function getCurrentUser(): Promise<AuthUser | null> {
 
 export async function logout(): Promise<void> {
   if (USE_MOCK) return (await loadMock()).mockLogout();
-  await apiRequest<MessageResult>("/auth/logout", { method: "POST" });
+  try {
+    await apiRequest<MessageResult>("/auth/logout", { method: "POST" });
+  } finally {
+    // The PHP session (and its CSRF token) is gone; the next login must fetch a new one.
+    resetCsrfToken();
+  }
 }
 
 /**

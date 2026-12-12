@@ -111,9 +111,15 @@ Get-Content .\database\demo\dorm-rules.sql -Raw | mysql -u root sinhvien_market
 # 20261214_event_banners (php scripts/migrate.php). Cán bộ KTX đổi/gỡ ảnh ở /admin/residence/notices.
 Get-Content .\database\demo\featured-event.sql -Raw | mysql -u root sinhvien_market
 
-# 20 tài khoản sinh viên test + 108 sản phẩm. Từ chối chạy ở production hoặc khi chạy lần 2.
+# 20 tài khoản sinh viên test + 124 sản phẩm, sản phẩm nào cũng có ảnh. Từ chối chạy ở production
+# hoặc khi chạy lần 2.
 $env:TEST_ACCOUNTS_PASSWORD = "<mật khẩu chung tự đặt>"
 php scripts/seed-test-marketplace.php --database=sinhvien_market --confirm=sinhvien_market
+
+# Cập nhật DB đã seed từ trước: gắn ảnh cho tin còn thiếu ảnh, thêm các tin mới trong listings.json,
+# gắn ảnh cho 3 sản phẩm mẫu của schema.sql. Chạy lại không thay đổi gì thêm.
+# Nguồn ảnh (Wikimedia Commons, giấy phép tự do) hoặc ảnh tự vẽ: database/demo/test-marketplace/ATTRIBUTION.json
+php scripts/sync-test-marketplace.php --database=sinhvien_market --confirm=sinhvien_market
 
 # Dữ liệu vận hành KTX cho demo: tài khoản quanly.ktx / kythuat.ktx, 12 hóa đơn, 6 phiếu sửa chữa,
 # 3 ki-ốt, giường trống, hồ sơ chờ duyệt, thông báo. Chạy sau lệnh trên (cùng mật khẩu chung).

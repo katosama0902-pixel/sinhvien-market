@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Seed 20 realistic TEST student accounts and their ~108 listings
+ * Seed 20 realistic TEST student accounts and their ~124 listings (all with photos)
  * (database/demo/test-marketplace) into an explicitly confirmed database.
  *
  *   TEST_ACCOUNTS_PASSWORD=... php scripts/seed-test-marketplace.php --database=NAME --confirm=NAME

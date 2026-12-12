@@ -6,6 +6,7 @@ use App\Models\AccessControl;
 use App\Models\ResidenceFinance;
 use App\Models\ResidenceNotice;
 use App\Models\User;
+use App\Services\EventBannerImage;
 use Core\ApiController;
 
 class ResidenceFinanceApiController extends ApiController
@@ -210,6 +211,7 @@ class ResidenceFinanceApiController extends ApiController
             'eventAt' => $row['event_at'] ?? null,
             'location' => $row['location'] ?? null,
             'isFeatured' => (bool)($row['is_featured'] ?? false),
+            'bannerUrl' => self::bannerUrl($row),
             'status' => (string)$row['status'],
             'authorName' => (string)$row['author_name'],
             'createdAt' => (string)$row['created_at'],
@@ -226,7 +228,58 @@ class ResidenceFinanceApiController extends ApiController
             'eventAt' => $row['event_at'],
             'location' => $row['location'],
             'endsAt' => $row['ends_at'],
+            'bannerUrl' => self::bannerUrl($row),
         ], (new ResidenceNotice())->featuredEvents()));
+    }
+
+    /**
+     * GET /api/residence/featured-events/banner?id= — banner image of a special event.
+     * Public while the event is published (like the event itself); archived ones only for managers.
+     */
+    public function eventBanner(): void
+    {
+        $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
+        $image = $id > 0
+            ? (new ResidenceNotice())->banner($id, $this->hasPermissionForCurrentUser('residence.notice.manage'))
+            : null;
+        if ($image === null) {
+            $this->notFound('Sự kiện không có ảnh banner.');
+        }
+        header('Content-Type: ' . $image['mime']);
+        header('Content-Length: ' . strlen($image['data']));
+        header('X-Content-Type-Options: nosniff');
+        // The URL carries the banner version (?v=), so a changed banner gets a new URL.
+        header('Cache-Control: public, max-age=86400');
+        echo $image['data'];
+        exit;
+    }
+
+    /**
+     * POST /api/admin/residence/notices/{id}/banner — set or replace the banner of a special event
+     * ({"bannerImage": "data:image/jpeg;base64,..."}), or remove it ({"bannerImage": ""}).
+     */
+    public function saveNoticeBanner(): void
+    {
+        $user = $this->requirePermission('residence.notice.manage');
+        $this->requireCsrf();
+        $id = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT) ?: 0;
+        $notices = new ResidenceNotice();
+        $notice = $id > 0 ? $notices->find($id) : null;
+        if ($notice === null) {
+            $this->notFound('Không tìm thấy sự kiện.');
+        }
+        if ($notice['notice_type'] !== 'event' || (int)$notice['is_featured'] !== 1) {
+            $this->validationError('Ảnh banner chỉ dùng cho Sự kiện đặc biệt.');
+        }
+        $data = $this->requestData();
+        $input = $this->field($data, 'bannerImage');
+        if ($input === '') {
+            $notices->deleteBanner($id);
+            $this->success(['id' => $id, 'bannerUrl' => null], 'Đã gỡ ảnh banner.');
+        }
+        $image = $this->bannerImageOrFail($input);
+        $notices->saveBanner($id, $image, (int)$user['id']);
+        $this->success(['id' => $id], 'Đã cập nhật ảnh banner.');
     }
 
     public function createNotice(): void
@@ -243,6 +296,10 @@ class ResidenceFinanceApiController extends ApiController
         $eventAt = $this->field($data, 'eventAt');
         $location = $this->field($data, 'location');
         $featured = filter_var($data['isFeatured'] ?? false, FILTER_VALIDATE_BOOL);
+        $bannerInput = $this->field($data, 'bannerImage');
+        if ($bannerInput !== '' && ($type !== 'event' || !$featured)) {
+            $this->validationError('Ảnh banner chỉ dùng cho Sự kiện đặc biệt.');
+        }
         if ($type !== 'event') {
             // Date, place and the banner only make sense for events.
             [$eventAt, $location, $featured] = ['', '', false];
@@ -260,7 +317,10 @@ class ResidenceFinanceApiController extends ApiController
             || ($startsAt !== '' && $endsAt !== '' && $endsAt < $startsAt)) {
             $this->validationError('Thông tin thông báo, sự kiện hoặc nội quy không hợp lệ.');
         }
-        $id = (new ResidenceNotice())->create(
+        // Check the image before anything is saved, so a bad banner leaves no half-made event.
+        $banner = $bannerInput !== '' ? $this->bannerImageOrFail($bannerInput) : null;
+        $notices = new ResidenceNotice();
+        $id = $notices->create(
             $type,
             $title,
             $body,
@@ -272,7 +332,28 @@ class ResidenceFinanceApiController extends ApiController
             $eventAt !== '' ? str_replace('T', ' ', $eventAt) . (strlen($eventAt) === 16 ? ':00' : '') : null,
             $location !== '' ? $location : null
         );
+        if ($banner !== null) {
+            $notices->saveBanner($id, $banner, (int)$user['id']);
+        }
         $this->created(['id' => $id], 'Đã đăng thông báo.');
+    }
+
+    /** @return array{data:string, mime:string, width:int, height:int} */
+    private function bannerImageOrFail(string $dataUrl): array
+    {
+        try {
+            return EventBannerImage::parse($dataUrl);
+        } catch (\InvalidArgumentException $e) {
+            $this->validationError($e->getMessage());
+        }
+    }
+
+    private static function bannerUrl(array $row): ?string
+    {
+        $version = $row['banner_version'] ?? null;
+        return $version === null
+            ? null
+            : '/api/residence/featured-events/banner?id=' . (int)$row['id'] . '&v=' . (int)$version;
     }
 
     public function archiveNotice(): void

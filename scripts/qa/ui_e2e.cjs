@@ -748,6 +748,37 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
       if (consoleKind !== "ktx" || adminOnly) throw new Error(`console=${consoleKind} mục admin=${adminOnly}`);
       return brand.replace(/\s+/g, " ");
     });
+    const festJpg = path.join(process.argv[2], "public", "events", "school-fest-2026.jpg");
+    await step("Cán bộ KTX đăng Sự kiện đặc biệt kèm ảnh banner (có xem trước)", async () => {
+      await mp.goto(BASE + "/admin/residence/notices", { waitUntil: "networkidle" });
+      const title = `Đêm nhạc UI ${RUN}`;
+      await mp.locator("select[name=type]").selectOption("event");
+      await mp.locator("input[name=title]").fill(title);
+      await mp.locator("textarea[name=body]").fill("Đêm nhạc acoustic của CLB Guitar KTX, vào cửa tự do.");
+      await mp.locator("input[name=isFeatured]").check();
+      await mp.getByTestId("event-banner-input").setInputFiles(festJpg);
+      await mp.getByAltText("Xem trước ảnh banner").waitFor({ timeout: 10000 });
+      await mp.getByRole("button", { name: "Đăng", exact: true }).click();
+      await mp.getByRole("status").filter({ hasText: "Đã đăng" }).waitFor({ timeout: 20000 });
+      const article = mp.locator("article", { hasText: title });
+      const thumb = article.getByAltText("Ảnh banner sự kiện");
+      await thumb.waitFor({ timeout: 10000 });
+      const width = await thumb.evaluate((img) => img.naturalWidth);
+      await shot(mp, "w12-admin-banner-su-kien");
+      if (width < 800) throw new Error(`ảnh thu nhỏ rộng ${width}px`);
+      mp.once("dialog", (d) => d.accept());
+      await article.getByRole("button", { name: "Gỡ", exact: true }).click();
+      await mp.locator("article", { hasText: title }).waitFor({ state: "detached", timeout: 15000 });
+      return `${title}: ảnh ${width}px, đã gỡ sau khi kiểm tra`;
+    });
+    await step("Cán bộ KTX đổi ảnh banner của School Fest", async () => {
+      await mp.goto(BASE + "/admin/residence/notices", { waitUntil: "networkidle" });
+      const article = mp.locator("article", { hasText: "School Fest 2026" }).first();
+      await article.getByLabel("Chọn ảnh banner sự kiện").setInputFiles(festJpg);
+      await mp.getByRole("status").filter({ hasText: "Đã cập nhật ảnh banner" }).waitFor({ timeout: 20000 });
+      const width = await article.getByAltText("Ảnh banner sự kiện").evaluate((img) => img.complete ? img.naturalWidth : 0);
+      return `ảnh mới đã lưu (${width}px)`;
+    });
     await mctx.close();
   }
 
@@ -763,15 +794,38 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
       const banner = fp.getByTestId("featured-event-banner");
       await banner.waitFor({ timeout: 10000 });
       const text = (await banner.innerText()).replace(/\s+/g, " ");
+      const thumbs = await banner.locator("img").count();
       await shot(fp, "w12-banner-su-kien");
       if (!/School Fest/.test(text)) throw new Error(text);
+      if (!thumbs) throw new Error("dải sự kiện không có ảnh thu nhỏ");
       return text.slice(0, 110);
     });
     await step("Bấm 'Xem chi tiết' → trang thông báo có khối sự kiện đặc biệt", async () => {
       await fp.getByTestId("featured-event-banner").getByRole("link", { name: "Xem chi tiết" }).click();
       await fp.getByTestId("featured-event").first().waitFor({ timeout: 15000 });
+      const image = fp.getByTestId("featured-event-image").first();
+      await image.waitFor({ timeout: 10000 });
+      await fp.waitForFunction(() => {
+        const img = document.querySelector("[data-testid=featured-event-image]");
+        return img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0;
+      }, null, { timeout: 10000 });
+      const width = await image.evaluate((img) => img.naturalWidth);
       await shot(fp, "w12-su-kien-dac-biet");
-      return (await fp.getByTestId("featured-event").first().innerText()).split("\n").slice(0, 3).join(" · ");
+      if (width < 800) throw new Error(`ảnh banner rộng ${width}px`);
+      return `ảnh banner ${width}px · ` + (await fp.getByTestId("featured-event").first().innerText()).split("\n").slice(0, 3).join(" · ");
+    });
+    await step("Trang chủ có slide quảng bá sự kiện đặc biệt (ảnh banner)", async () => {
+      await fp.goto(BASE + "/", { waitUntil: "networkidle" });
+      const slide = fp.getByTestId("home-event-slide").first();
+      await slide.waitFor({ timeout: 15000 });
+      const width = await slide.locator("img").evaluate((img) => img.naturalWidth);
+      const href = await slide.locator("a").getAttribute("href");
+      const text = (await slide.innerText()).replace(/\s+/g, " ");
+      await shot(fp, "w12-trang-chu-slide-su-kien");
+      if (!width || !/School Fest/.test(text) || !/^\/residence\/announcements#event-\d+$/.test(href || "")) {
+        throw new Error(`ảnh=${width}px href=${href} ${text.slice(0, 80)}`);
+      }
+      return `${text.slice(0, 90)} → ${href}`;
     });
     await step("Nút 'Trợ lý nội quy' góc phải trả lời kèm căn cứ", async () => {
       await fp.goto(BASE + "/products", { waitUntil: "networkidle" });

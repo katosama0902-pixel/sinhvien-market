@@ -700,7 +700,45 @@ mine_fe = next((e for e in fe if e.get("id") == fev.get("id")), None)
 record(mine_fe is not None and mine_fe.get("location") == "Sân khấu trung tâm" and str(mine_fe.get("eventAt") or "").endswith("18:00:00"),
        "Sự kiện đặc biệt có thời gian, địa điểm; không lộ người đăng", json.dumps({k: (mine_fe or {}).get(k) for k in ("title", "eventAt", "location")}, ensure_ascii=False) + f" · authorName={'authorName' in (mine_fe or {})}")
 record(mine_fe is not None and "authorName" not in mine_fe, "API công khai không trả thông tin người đăng", str(sorted((mine_fe or {}).keys())))
+record(mine_fe is not None and mine_fe.get("bannerUrl") is None, "Sự kiện chưa có ảnh banner -> bannerUrl rỗng", str((mine_fe or {}).get("bannerUrl")))
 check("Gỡ sự kiện QA", mgr.call("POST", f"/api/admin/residence/notices/{fev.get('id')}/archive"), 200)
+# W12: ảnh banner quảng bá cho sự kiện đặc biệt
+def png_bytes(w, h):
+    import zlib
+    chunk = lambda t, d: len(d).to_bytes(4, "big") + t + d + (zlib.crc32(t + d) & 0xffffffff).to_bytes(4, "big")
+    rows = (b"\0" + b"\x7c\x3a\xed" * w) * h
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", w.to_bytes(4, "big") + h.to_bytes(4, "big") + b"\x08\x02\x00\x00\x00") + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+fest_jpg = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "sinhvien-market-next", "frontend", "public", "events", "school-fest-2026.jpg"), "rb").read()
+jpg_url = "data:image/jpeg;base64," + base64.b64encode(fest_jpg).decode()
+ev_base = {"type": "event", "title": f"Đêm nhạc QA {RUN}", "body": "Đêm nhạc của CLB Guitar KTX.", "audience": "all", "eventAt": (TODAY + dt.timedelta(days=6)).isoformat() + "T19:00", "location": "Sân khấu trung tâm", "isFeatured": True}
+fev2 = check("Đăng sự kiện đặc biệt kèm ảnh banner", mgr.call("POST", "/api/admin/residence/notices", {**ev_base, "bannerImage": jpg_url}), 201) or {}
+fe2 = check("Danh sách sự kiện đặc biệt (công khai) sau khi có banner", guest.call("GET", "/api/residence/featured-events"), 200) or []
+ev2 = next((e for e in fe2 if e.get("id") == fev2.get("id")), {}) or {}
+b_url = ev2.get("bannerUrl") or ""
+record(b_url.startswith("/api/residence/featured-events/banner?id="), "Sự kiện có ảnh banner trả về bannerUrl", b_url or "-")
+st_b, img_b, ct_b = guest.call("GET", b_url or "/api/residence/featured-events/banner?id=0", raw=True)
+record(st_b == 200 and ct_b.startswith("image/jpeg") and img_b == fest_jpg, "Khách tải được ảnh banner, đúng nguyên ảnh", f"{st_b} {ct_b} {len(img_b)} bytes")
+fest_seed = next((e for e in fe2 if str(e.get("title", "")).startswith("School Fest 2026")), {}) or {}
+record(bool(fest_seed.get("bannerUrl")), "School Fest (dữ liệu mẫu) có sẵn ảnh banner", str(fest_seed.get("bannerUrl")))
+check("Ảnh banner hỏng -> 422", mgr.call("POST", "/api/admin/residence/notices", {**ev_base, "title": f"Banner hỏng {RUN}", "bannerImage": "data:image/jpeg;base64," + base64.b64encode(b"\xff\xd8\xff\xe0broken" * 8).decode()}), 422)
+check("Ảnh banner dọc (poster 900x1200) -> 422", mgr.call("POST", "/api/admin/residence/notices", {**ev_base, "title": f"Banner dọc {RUN}", "bannerImage": "data:image/png;base64," + base64.b64encode(png_bytes(900, 1200)).decode()}), 422)
+check("Ảnh banner quá nhỏ (640x240) -> 422", mgr.call("POST", "/api/admin/residence/notices", {**ev_base, "title": f"Banner nhỏ {RUN}", "bannerImage": "data:image/png;base64," + base64.b64encode(png_bytes(640, 240)).decode()}), 422)
+check("Ảnh banner cho thông báo thường -> 422", mgr.call("POST", "/api/admin/residence/notices", {"type": "announcement", "title": f"Thông báo kèm ảnh {RUN}", "body": "Không nhận ảnh banner.", "audience": "all", "bannerImage": jpg_url}), 422)
+check("Ảnh banner cho sự kiện không đặc biệt -> 422", mgr.call("POST", "/api/admin/residence/notices", {**ev_base, "title": f"Sự kiện thường {RUN}", "isFeatured": False, "bannerImage": jpg_url}), 422)
+fe_bad = check("Không tạo sự kiện nào khi ảnh banner bị từ chối", guest.call("GET", "/api/residence/featured-events"), 200) or []
+record(not any(str(e.get("title", "")).endswith(RUN) and str(e.get("title", "")).startswith(("Banner hỏng", "Banner dọc", "Banner nhỏ")) for e in fe_bad), "Ảnh bị từ chối thì sự kiện không được đăng", "ok")
+check("Sinh viên không đổi được ảnh banner", buyer.call("POST", f"/api/admin/residence/notices/{fev2.get('id')}/banner", {"bannerImage": jpg_url}), (401, 403))
+check("Quản lý đổi ảnh banner (PNG 1600x600)", mgr.call("POST", f"/api/admin/residence/notices/{fev2.get('id')}/banner", {"bannerImage": "data:image/png;base64," + base64.b64encode(png_bytes(1600, 600)).decode()}), 200)
+fe3 = check("Danh sách sự kiện sau khi đổi ảnh", guest.call("GET", "/api/residence/featured-events"), 200) or []
+b_url3 = (next((e for e in fe3 if e.get("id") == fev2.get("id")), {}) or {}).get("bannerUrl") or ""
+st3, _, ct3 = guest.call("GET", b_url3 or "/api/residence/featured-events/banner?id=0", raw=True)
+record(st3 == 200 and ct3.startswith("image/png"), "Ảnh banner mới được phục vụ (image/png)", f"{st3} {ct3}")
+check("Đổi ảnh banner của thông báo thường -> 422", mgr.call("POST", f"/api/admin/residence/notices/{n.get('id')}/banner", {"bannerImage": jpg_url}), 422)
+check("Gỡ sự kiện có ảnh banner", mgr.call("POST", f"/api/admin/residence/notices/{fev2.get('id')}/archive"), 200)
+record(guest.call("GET", b_url3, raw=True)[0] == 404, "Sự kiện đã gỡ: khách không xem được ảnh banner (404)", "ok")
+record(mgr.call("GET", b_url3, raw=True)[0] == 200, "Sự kiện đã gỡ: quản lý vẫn xem được ảnh banner", "ok")
+check("Quản lý gỡ ảnh banner", mgr.call("POST", f"/api/admin/residence/notices/{fev2.get('id')}/banner", {"bannerImage": ""}), 200)
+record(mgr.call("GET", b_url3, raw=True)[0] == 404, "Ảnh banner đã gỡ -> 404", "ok")
 inv_k = check("Kho phòng – giường", mgr.call("GET", "/api/admin/residence/inventory"), 200)
 mcts = items(check("Danh sách hợp đồng lưu trú", mgr.call("GET", "/api/admin/residence/contracts"), 200))
 endc = next((c for c in mcts if c.get("status") == "active" and c.get("userId") not in (buyer_id,)), None)

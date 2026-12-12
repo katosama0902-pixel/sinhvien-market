@@ -25,6 +25,8 @@ import {
 import { CategoryIcon } from "@/components/admin/CategoryIcon";
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
 import { getMarketplaceHome } from "@/lib/api/marketplace";
+import { getFeaturedEvents, type FeaturedEvent } from "@/lib/api/residence-finance";
+import { buildHomeSlides } from "@/lib/home-slides";
 import type {
   MarketplaceBanner,
   MarketplaceGiveaway,
@@ -35,16 +37,6 @@ import type {
 } from "@/lib/types/admin";
 import { cn } from "@/lib/cn";
 import { formatDateTimeVi, formatVnd } from "@/lib/validation/admin";
-
-/**
- * Banner links saved before validation existed are re-checked at render time: only http(s)
- * and internal paths are followed; anything else (javascript:, data:, //host) falls back.
- */
-function safeBannerHref(link: string | null | undefined): string {
-  const value = (link ?? "").trim();
-  if (value.startsWith("/") && !value.startsWith("//") && !value.includes("\\")) return value;
-  return /^https?:\/\/[^\s/]+/i.test(value) ? value : "/products";
-}
 
 const CATEGORY_GRADIENTS = [
   "from-blue-600 to-sky-500 shadow-blue-500/25",
@@ -58,6 +50,7 @@ const CATEGORY_GRADIENTS = [
 function HomeContent() {
   const { user } = useMainShell();
   const [banners, setBanners] = useState<MarketplaceBanner[]>([]);
+  const [events, setEvents] = useState<FeaturedEvent[]>([]);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [products, setProducts] = useState<MarketplaceProduct[]>([]);
   const [auctionProducts, setAuctionProducts] = useState<MarketplaceProduct[]>(
@@ -93,18 +86,27 @@ function HomeContent() {
             : "Không thể tải dữ liệu trang chủ.",
         );
       });
+    getFeaturedEvents()
+      .then((items) => {
+        if (active) setEvents(items);
+      })
+      .catch(() => {
+        // Event slides are optional: the admin banners still show.
+      });
     return () => {
       active = false;
     };
   }, []);
 
+  const slides = useMemo(() => buildHomeSlides(events, banners), [events, banners]);
+
   useEffect(() => {
-    if (banners.length <= 1) return;
+    if (slides.length <= 1) return;
     const timer = setInterval(() => {
-      setSlideIndex((prev) => (prev + 1) % banners.length);
+      setSlideIndex((prev) => (prev + 1) % slides.length);
     }, 4500);
     return () => clearInterval(timer);
-  }, [banners.length]);
+  }, [slides.length]);
 
   const featuredProducts = useMemo(() => products.slice(0, 6), [products]);
 
@@ -123,40 +125,63 @@ function HomeContent() {
           {loadError}
         </div>
       )}
-      {banners.length > 0 && (
+      {slides.length > 0 && (
         <section className="bg-bg pt-5 pb-2">
           <div className="mx-auto max-w-7xl px-4">
             <div className="group relative overflow-hidden rounded-2xl border border-border shadow-xl">
               <div
-                style={{ transform: `translateX(-${slideIndex * 100}%)` }}
+                style={{ transform: `translateX(-${(slideIndex % slides.length) * 100}%)` }}
                 className="flex transition-transform duration-700 ease-in-out"
               >
-                {banners.map((b) => (
-                  <div key={b.id} className="relative min-w-full">
+                {slides.map((slide) => (
+                  <div key={slide.key} className="relative min-w-full" data-testid={slide.kind === "event" ? "home-event-slide" : undefined}>
                     <Link
-                      href={safeBannerHref(b.link)}
-                      className="block relative h-44 sm:h-60 md:h-72 w-full overflow-hidden bg-linear-to-r from-blue-700 via-blue-600 to-sky-600"
+                      href={slide.href}
+                      className={cn(
+                        "block relative h-44 sm:h-60 md:h-72 w-full overflow-hidden",
+                        slide.kind === "event"
+                          ? "bg-linear-to-r from-fuchsia-700 via-violet-700 to-indigo-700"
+                          : "bg-linear-to-r from-blue-700 via-blue-600 to-sky-600",
+                      )}
                     >
-                      {b.imageUrl && (
+                      {slide.imageUrl && (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
-                          src={b.imageUrl}
-                          alt={b.title}
-                          className="h-full w-full object-cover opacity-85 transition duration-500 group-hover:scale-[1.02]"
+                          src={slide.imageUrl}
+                          alt={slide.title}
+                          className={cn(
+                            "h-full w-full object-cover transition duration-500 group-hover:scale-[1.02]",
+                            slide.kind === "event" ? "opacity-95" : "opacity-85",
+                          )}
                         />
                       )}
-                      <div className="absolute inset-0 bg-linear-to-t from-blue-950/80 via-blue-950/25 to-transparent" />
+                      <div
+                        className={cn(
+                          "absolute inset-0 bg-linear-to-t to-transparent",
+                          slide.kind === "event"
+                            ? "from-violet-950/85 via-violet-950/20"
+                            : "from-blue-950/80 via-blue-950/25",
+                        )}
+                      />
                       <div className="absolute bottom-5 left-6 right-6 flex items-end justify-between gap-4 text-white">
                         <div>
                           <span className="inline-block rounded-full bg-white/20 px-3 py-1 text-[11px] font-extrabold tracking-wider uppercase backdrop-blur-md">
-                            Nổi bật trên SinhVienMarket
+                            {slide.badge}
                           </span>
                           <h2 className="mt-2 text-lg font-black sm:text-2xl">
-                            {b.title}
+                            {slide.title}
                           </h2>
+                          {slide.subtitle && (
+                            <p className="mt-1 text-xs font-semibold text-white/90 sm:text-sm">{slide.subtitle}</p>
+                          )}
                         </div>
-                        <span className="hidden shrink-0 items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold text-blue-700 shadow-md sm:inline-flex">
-                          Khám phá ngay
+                        <span
+                          className={cn(
+                            "hidden shrink-0 items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-xs font-extrabold shadow-md sm:inline-flex",
+                            slide.kind === "event" ? "text-violet-700" : "text-blue-700",
+                          )}
+                        >
+                          {slide.cta}
                           <ArrowRight className="h-3.5 w-3.5" />
                         </span>
                       </div>
@@ -165,14 +190,14 @@ function HomeContent() {
                 ))}
               </div>
 
-              {banners.length > 1 && (
+              {slides.length > 1 && (
                 <>
                   <button
                     type="button"
                     aria-label="Banner trước"
                     onClick={() =>
                       setSlideIndex(
-                        (prev) => (prev - 1 + banners.length) % banners.length,
+                        (prev) => (prev - 1 + slides.length) % slides.length,
                       )
                     }
                     className="absolute top-1/2 left-3 z-10 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-xs transition hover:bg-black/65"
@@ -183,7 +208,7 @@ function HomeContent() {
                     type="button"
                     aria-label="Banner tiếp theo"
                     onClick={() =>
-                      setSlideIndex((prev) => (prev + 1) % banners.length)
+                      setSlideIndex((prev) => (prev + 1) % slides.length)
                     }
                     className="absolute top-1/2 right-3 z-10 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-black/40 text-white backdrop-blur-xs transition hover:bg-black/65"
                   >
@@ -191,15 +216,15 @@ function HomeContent() {
                   </button>
 
                   <div className="absolute bottom-3 left-1/2 z-10 flex -translate-x-1/2 gap-1.5">
-                    {banners.map((b, i) => (
+                    {slides.map((slide, i) => (
                       <button
-                        key={b.id}
+                        key={slide.key}
                         type="button"
                         aria-label={`Chuyển tới banner ${i + 1}`}
                         onClick={() => setSlideIndex(i)}
                         className={cn(
                           "h-2 cursor-pointer rounded-full transition-all",
-                          i === slideIndex
+                          i === slideIndex % slides.length
                             ? "w-6 bg-white"
                             : "w-2 bg-white/50 hover:bg-white/80",
                         )}

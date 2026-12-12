@@ -106,8 +106,9 @@ Chỉ chạy trên DB dành cho demo hoặc thử nghiệm:
 # Chạy lại được: mục cùng tiêu đề được cập nhật nội dung, mục còn thiếu được thêm.
 Get-Content .\database\demo\dorm-rules.sql -Raw | mysql -u root sinhvien_market
 
-# Sự kiện đặc biệt mẫu "School Fest" (banner trên toàn trang sinh viên), ngày tính từ hôm chạy.
-# Cần migration 20261213_featured_events (php scripts/migrate.php).
+# Sự kiện đặc biệt mẫu "School Fest" kèm ảnh banner quảng bá (dải đầu trang, slide trang chủ,
+# trang Thông báo), ngày tính từ hôm chạy. Cần migration 20261213_featured_events và
+# 20261214_event_banners (php scripts/migrate.php). Cán bộ KTX đổi/gỡ ảnh ở /admin/residence/notices.
 Get-Content .\database\demo\featured-event.sql -Raw | mysql -u root sinhvien_market
 
 # 20 tài khoản sinh viên test + 108 sản phẩm. Từ chối chạy ở production hoặc khi chạy lần 2.

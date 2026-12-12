@@ -4,29 +4,9 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { CalendarDays, MapPin, PartyPopper, X } from "lucide-react";
 import { getFeaturedEvents, type FeaturedEvent } from "@/lib/api/residence-finance";
+import { eventCountdown, formatEventTime } from "@/lib/event-time";
 
 const DISMISS_KEY = "svm_dismissed_events";
-
-/** "dd/mm lúc HH:mm" from "YYYY-MM-DD HH:mm:ss". */
-export function formatEventTime(value: string | null): string | null {
-  if (!value) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})/.exec(value);
-  return match ? `${match[4]}:${match[5]} ngày ${match[3]}/${match[2]}` : null;
-}
-
-/** "còn 10 ngày", "hôm nay", "ngày mai", "đang diễn ra" — counted in calendar days. */
-export function eventCountdown(value: string | null, now = new Date()): string | null {
-  if (!value) return null;
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (!match) return null;
-  const eventDay = Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = Math.round((eventDay - today) / 86_400_000);
-  if (days > 1) return `còn ${days} ngày`;
-  if (days === 1) return "ngày mai";
-  if (days === 0) return "hôm nay";
-  return "đang diễn ra";
-}
 
 function readDismissed(): number[] {
   try {
@@ -70,7 +50,17 @@ export function FeaturedEventBanner() {
       className="border-b border-fuchsia-200 bg-gradient-to-r from-fuchsia-600 via-violet-600 to-indigo-600 text-white dark:border-fuchsia-900"
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-sm">
-        <PartyPopper className="h-4 w-4 shrink-0" aria-hidden />
+        {event.bannerUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={event.bannerUrl}
+            alt=""
+            aria-hidden
+            className="hidden h-8 w-20 shrink-0 rounded-md object-cover ring-1 ring-white/40 sm:block"
+          />
+        ) : (
+          <PartyPopper className="h-4 w-4 shrink-0" aria-hidden />
+        )}
         <span className="font-extrabold">Sự kiện đặc biệt: {event.title}</span>
         {when && (
           <span className="inline-flex items-center gap-1 text-white/90">

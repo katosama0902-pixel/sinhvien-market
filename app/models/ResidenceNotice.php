@@ -6,6 +6,9 @@ use Core\Model;
 
 class ResidenceNotice extends Model
 {
+    /** Unix time of the event banner's last change, or NULL when the notice has none. */
+    private const BANNER_VERSION = '(SELECT UNIX_TIMESTAMP(b.updated_at) FROM residence_event_banners b WHERE b.notice_id = n.id)';
+
     /**
      * Rules exposed to the local assistant. Select only rule content, never author
      * identity or other resident data, and apply the same audience filter as notices.
@@ -32,7 +35,8 @@ class ResidenceNotice extends Model
 
     public function list(bool $includeArchived = false, ?int $userId = null): array
     {
-        $sql = 'SELECT n.*, u.name AS author_name FROM residence_notices n
+        $sql = 'SELECT n.*, u.name AS author_name, ' . self::BANNER_VERSION . ' AS banner_version
+                FROM residence_notices n
                 JOIN users u ON u.id = n.created_by';
         if (!$includeArchived) {
             $sql .= " WHERE n.status = 'published'
@@ -82,7 +86,7 @@ class ResidenceNotice extends Model
     public function featuredEvents(int $limit = 3): array
     {
         return $this->query(
-            "SELECT n.id, n.title, n.body, n.event_at, n.location, n.starts_at, n.ends_at
+            "SELECT n.id, n.title, n.body, n.event_at, n.location, n.starts_at, n.ends_at, " . self::BANNER_VERSION . " AS banner_version
              FROM residence_notices n
              WHERE n.notice_type = 'event' AND n.status = 'published' AND n.is_featured = 1 AND n.audience = 'all'
                AND (n.starts_at IS NULL OR n.starts_at <= CURRENT_TIMESTAMP)
@@ -91,6 +95,50 @@ class ResidenceNotice extends Model
              ORDER BY n.event_at IS NULL, n.event_at, n.id DESC
              LIMIT " . max(1, min(10, $limit))
         );
+    }
+
+    /** A notice by id (no author data), or null. */
+    public function find(int $id): ?array
+    {
+        return $this->queryOne(
+            'SELECT id, notice_type, status, is_featured, audience FROM residence_notices WHERE id = ?',
+            [$id]
+        );
+    }
+
+    /** @param array{data:string, mime:string, width:int, height:int} $image */
+    public function saveBanner(int $noticeId, array $image, int $updatedBy): void
+    {
+        $this->execute(
+            'INSERT INTO residence_event_banners (notice_id, data, mime, width, height, updated_by)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE data = VALUES(data), mime = VALUES(mime), width = VALUES(width),
+                 height = VALUES(height), updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP',
+            [$noticeId, $image['data'], $image['mime'], $image['width'], $image['height'], $updatedBy]
+        );
+    }
+
+    public function deleteBanner(int $noticeId): bool
+    {
+        return $this->execute('DELETE FROM residence_event_banners WHERE notice_id = ?', [$noticeId]) > 0;
+    }
+
+    /**
+     * Banner bytes of a featured event. Published events are public (like the banner list);
+     * archived ones only for the dorm managers.
+     *
+     * @return array{data:string, mime:string}|null
+     */
+    public function banner(int $noticeId, bool $includeArchived): ?array
+    {
+        $row = $this->queryOne(
+            "SELECT b.data, b.mime FROM residence_event_banners b
+             JOIN residence_notices n ON n.id = b.notice_id
+             WHERE b.notice_id = ? AND n.notice_type = 'event' AND n.is_featured = 1 AND n.audience = 'all'"
+                . ($includeArchived ? '' : " AND n.status = 'published'"),
+            [$noticeId]
+        );
+        return $row ? ['data' => (string)$row['data'], 'mime' => (string)$row['mime']] : null;
     }
 
     public function archive(int $id): bool

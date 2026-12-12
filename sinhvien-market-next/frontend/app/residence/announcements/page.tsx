@@ -14,7 +14,7 @@ import {
   Search,
 } from "lucide-react";
 import { EventNoticeFields, eventFieldsFrom } from "@/components/residence/EventNoticeFields";
-import { eventCountdown, formatEventTime } from "@/components/residence/FeaturedEventBanner";
+import { eventCountdown, formatEventTime } from "@/lib/event-time";
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
 import {
   KtxPageHeader,
@@ -107,7 +107,7 @@ function ResidenceAnnouncementsContent() {
         audience: String(form.get("audience")) as ResidenceNotice["audience"],
         startsAt: String(form.get("startsAt") ?? "") || undefined,
         endsAt: String(form.get("endsAt") ?? "") || undefined,
-        ...eventFieldsFrom(form),
+        ...(await eventFieldsFrom(form)),
       });
       formElement.reset();
       setNotice("Đã đăng bản tin mới lên bảng thông báo KTX.");
@@ -286,28 +286,42 @@ function ResidenceAnnouncementsContent() {
               key={item.id}
               id={`event-${item.id}`}
               data-testid="featured-event"
-              className="mb-6 scroll-mt-24 overflow-hidden rounded-3xl bg-gradient-to-br from-fuchsia-600 via-violet-600 to-indigo-600 p-6 text-white shadow-lg sm:p-8"
+              className="mb-6 scroll-mt-24 overflow-hidden rounded-3xl bg-gradient-to-br from-fuchsia-600 via-violet-600 to-indigo-600 text-white shadow-lg"
             >
-              <p className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold">
-                <PartyPopper className="h-3.5 w-3.5" />
-                Sự kiện đặc biệt{countdown ? ` · ${countdown}` : ""}
-              </p>
-              <h2 className="mt-3 text-2xl font-black sm:text-3xl">{item.title}</h2>
-              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-white/90">
-                {when && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <Calendar className="h-4 w-4" />
-                    {when}
-                  </span>
-                )}
-                {item.location && (
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin className="h-4 w-4" />
-                    {item.location}
-                  </span>
-                )}
+              {item.bannerUrl && (
+                <div className="relative">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.bannerUrl}
+                    alt={`Ảnh banner ${item.title}`}
+                    data-testid="featured-event-image"
+                    className="aspect-[8/3] max-h-80 w-full object-cover"
+                  />
+                  <div className="absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-violet-700/80 to-transparent" />
+                </div>
+              )}
+              <div className="p-6 sm:p-8">
+                <p className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold">
+                  <PartyPopper className="h-3.5 w-3.5" />
+                  Sự kiện đặc biệt{countdown ? ` · ${countdown}` : ""}
+                </p>
+                <h2 className="mt-3 text-2xl font-black sm:text-3xl">{item.title}</h2>
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-white/90">
+                  {when && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="h-4 w-4" />
+                      {when}
+                    </span>
+                  )}
+                  {item.location && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <MapPin className="h-4 w-4" />
+                      {item.location}
+                    </span>
+                  )}
+                </div>
+                <p className="mt-4 max-w-3xl whitespace-pre-wrap text-sm leading-relaxed text-white/90">{item.body}</p>
               </div>
-              <p className="mt-4 max-w-3xl whitespace-pre-wrap text-sm leading-relaxed text-white/90">{item.body}</p>
             </section>
           );
         })}

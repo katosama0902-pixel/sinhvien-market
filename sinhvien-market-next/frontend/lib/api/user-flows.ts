@@ -399,7 +399,11 @@ export async function createListing(
 }
 
 /** Downscaled JPEG data URL (≤ 1200 px): listing upload in mock mode and the price-suggestion image scan. */
-export async function compressListingImage(file: File): Promise<string> {
+/** Resizes a photo in the browser (longest side `maxSide` px) and returns a JPEG data URL. */
+export async function compressListingImage(
+  file: File,
+  { maxSide = 1200, quality = 0.78 }: { maxSide?: number; quality?: number } = {},
+): Promise<string> {
   if (!file.type.startsWith("image/")) {
     throw new ApiError("VALIDATION_ERROR", "Tệp tải lên phải là ảnh.", {
       status: 422,
@@ -414,13 +418,13 @@ export async function compressListingImage(file: File): Promise<string> {
       image.src = source;
     });
     const canvas = document.createElement("canvas");
-    const scale = Math.min(1, 1200 / Math.max(image.width, image.height));
+    const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
     canvas.width = Math.max(1, Math.round(image.width * scale));
     canvas.height = Math.max(1, Math.round(image.height * scale));
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Trình duyệt không hỗ trợ xử lý ảnh.");
     context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/jpeg", 0.78);
+    return canvas.toDataURL("image/jpeg", quality);
   } finally {
     URL.revokeObjectURL(source);
   }

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { EventNoticeFields, eventFieldsFrom } from "@/components/residence/EventNoticeFields";
+import { EventBannerControl, EventNoticeFields, eventFieldsFrom } from "@/components/residence/EventNoticeFields";
 import { Archive, BookOpenCheck, CalendarDays, Megaphone, Send } from "lucide-react";
 import { AdminKtxHeader } from "@/components/admin/AdminKtxHeader";
 import { AdminShell, useAdminShell } from "@/components/admin/AdminShell";
@@ -84,7 +84,7 @@ function NoticesAdminContent() {
         audience: String(data.get("audience")) as ResidenceNotice["audience"],
         startsAt: String(data.get("startsAt") ?? "") || undefined,
         endsAt: String(data.get("endsAt") ?? "") || undefined,
-        ...eventFieldsFrom(data),
+        ...(await eventFieldsFrom(data)),
       });
       form.reset();
       setMessage("Đã đăng. Sinh viên thấy ngay ở trang Thông báo & Nội quy.");
@@ -255,6 +255,22 @@ function NoticesAdminContent() {
                         {notice.authorName} · {formatDateTime(notice.createdAt)}
                         {shownWindow && ` · hiển thị ${shownWindow}`}
                       </p>
+                      {notice.type === "event" && notice.isFeatured && (
+                        <EventBannerControl
+                          noticeId={notice.id}
+                          bannerUrl={notice.bannerUrl}
+                          disabled={busy}
+                          onError={(text) => {
+                            setMessage("");
+                            setError(text);
+                          }}
+                          onChanged={async (text) => {
+                            setError("");
+                            setMessage(text);
+                            await reload();
+                          }}
+                        />
+                      )}
                     </div>
                     {notice.status === "published" && (
                       <button

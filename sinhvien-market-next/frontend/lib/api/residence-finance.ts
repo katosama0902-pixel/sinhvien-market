@@ -56,6 +56,8 @@ export interface ResidenceNotice {
   location?: string | null;
   /** Special event shown as a banner across the student site. */
   isFeatured?: boolean;
+  /** Banner image of a special event (relative URL), null when it has none. */
+  bannerUrl?: string | null;
   status: "published" | "archived";
   authorName: string;
   createdAt: string;
@@ -69,6 +71,8 @@ export interface FeaturedEvent {
   eventAt: string | null;
   location: string | null;
   endsAt: string | null;
+  /** Wide promotional image (relative URL), null when the event has none. */
+  bannerUrl: string | null;
 }
 
 interface MockFinanceStore {
@@ -258,6 +262,7 @@ function createDefaultFinanceStore(): MockFinanceStore {
         eventAt: "2026-12-23 18:00:00",
         location: "Sân khấu trung tâm KTX",
         isFeatured: true,
+        bannerUrl: "/events/school-fest-2026.jpg",
         status: "published",
         authorName: "Đoàn Thanh niên & CLB Tự quản KTX",
         createdAt: "2026-12-10 09:00:00",
@@ -411,6 +416,7 @@ export const getFeaturedEvents = async (): Promise<FeaturedEvent[]> => {
         eventAt: n.eventAt ?? null,
         location: n.location ?? null,
         endsAt: n.endsAt,
+        bannerUrl: n.bannerUrl ?? null,
       }));
   }
   return apiRequest<FeaturedEvent[]>("/residence/featured-events");
@@ -557,6 +563,8 @@ export const createResidenceNotice = async (input: {
   eventAt?: string;
   location?: string;
   isFeatured?: boolean;
+  /** JPEG data URL; only for special events. */
+  bannerImage?: string;
 }): Promise<{ id: number }> => {
   if (!USE_MOCK) {
     return apiRequest<{ id: number }>("/admin/residence/notices", {
@@ -577,11 +585,34 @@ export const createResidenceNotice = async (input: {
     eventAt: input.type === "event" ? input.eventAt || null : null,
     location: input.type === "event" ? input.location || null : null,
     isFeatured: input.type === "event" && Boolean(input.isFeatured),
+    bannerUrl:
+      input.type === "event" && input.isFeatured && input.bannerImage
+        ? input.bannerImage
+        : null,
     status: "published",
     authorName: "Ban Quản lý KTX",
     createdAt: new Date().toISOString().slice(0, 19).replace("T", " "),
   };
   store.notices = [notice, ...store.notices];
+  writeMockFinanceStore(store);
+  return { id };
+};
+
+/** Sets, replaces (`bannerImage` = JPEG data URL) or removes (`""`) the banner of a special event. */
+export const setResidenceNoticeBanner = async (
+  id: number,
+  bannerImage: string,
+): Promise<{ id: number }> => {
+  if (!USE_MOCK) {
+    return apiRequest<{ id: number }>(`/admin/residence/notices/${id}/banner`, {
+      method: "POST",
+      body: { bannerImage },
+    });
+  }
+  const store = readMockFinanceStore();
+  store.notices = store.notices.map((n) =>
+    n.id === id ? { ...n, bannerUrl: bannerImage || null } : n,
+  );
   writeMockFinanceStore(store);
   return { id };
 };

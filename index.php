@@ -324,8 +324,10 @@ $router->post('api/residence/payments', 'ResidenceFinanceApi', 'recordPayment');
 $router->post('api/admin/residence/payments/{id}/review', 'ResidenceFinanceApi', 'reviewPayment');
 $router->get('api/residence/notices', 'ResidenceFinanceApi', 'notices');
 $router->get('api/residence/featured-events', 'ResidenceFinanceApi', 'featuredEvents');
+$router->get('api/residence/featured-events/banner', 'ResidenceFinanceApi', 'eventBanner'); // ?id=&v= ảnh banner sự kiện đặc biệt (công khai khi đang đăng)
 $router->post('api/admin/residence/notices', 'ResidenceFinanceApi', 'createNotice');
 $router->post('api/admin/residence/notices/{id}/archive', 'ResidenceFinanceApi', 'archiveNotice');
+$router->post('api/admin/residence/notices/{id}/banner', 'ResidenceFinanceApi', 'saveNoticeBanner');
 $router->get('api/admin/roles', 'ResidenceApi', 'assignableRoles');
 $router->post('api/admin/users/{id}/roles', 'ResidenceApi', 'assignRole');
 $router->get('api/user/products', 'NextApi', 'products');

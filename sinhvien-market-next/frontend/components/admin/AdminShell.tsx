@@ -47,6 +47,7 @@ import type { AuthUser } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { USE_MOCK } from "@/lib/config";
 import { clearFlash, setFlash } from "@/lib/flash";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 export type ToastVariant = "success" | "error" | "warning" | "info";
 
@@ -301,7 +302,6 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
   }
 
   const activeUser = user ?? DEFAULT_ADMIN;
-  const userInitial = activeUser.name.trim().charAt(0).toUpperCase() || "A";
 
   if (accessDenied) {
     return (
@@ -481,11 +481,12 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
               <ThemeToggle className="h-9 w-9 rounded-full" />
 
               <div className="flex items-center gap-2 border-l border-border pl-2.5">
-                <div
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-blue-600 to-sky-500 text-sm font-extrabold text-white shadow-[0_2px_8px_rgba(37,99,235,0.3)]"
-                >
-                  {userInitial}
-                </div>
+                <UserAvatar
+                  userId={user?.id}
+                  name={activeUser.name}
+                  size="md"
+                  className="h-9 w-9"
+                />
                 <div className="hidden sm:block">
                   <div className="text-sm leading-tight font-bold text-fg">
                     {activeUser.name}

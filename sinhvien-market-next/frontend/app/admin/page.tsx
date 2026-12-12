@@ -24,6 +24,7 @@ import { AdminShell, useAdminShell } from "@/components/admin/AdminShell";
 import { getDashboardStats } from "@/lib/api/admin";
 import type { DashboardStats } from "@/lib/types/admin";
 import { formatShortDateTimeVi, formatVnd } from "@/lib/validation/admin";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 function formatTodayVi(): string {
   const days = [
@@ -76,7 +77,6 @@ function DashboardContent() {
     };
   }, []);
 
-  const adminInitial = user.name.trim().charAt(0).toUpperCase() || "A";
   const pendingCount = stats?.pendingCount ?? 0;
 
   const statsCards = [
@@ -184,9 +184,12 @@ function DashboardContent() {
         <div className="pointer-events-none absolute -bottom-[80px] left-[20%] h-[250px] w-[250px] rounded-full bg-[radial-gradient(circle,rgba(14,165,233,0.25)_0%,transparent_65%)]" />
 
         <div className="relative z-10 flex w-full items-center gap-6 md:w-auto">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-[16px] bg-gradient-to-br from-sky-400 to-sky-400 text-2xl font-black text-white shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
-            {adminInitial}
-          </div>
+          <UserAvatar
+            userId={user.id}
+            name={user.name}
+            size="xl"
+            className="h-16 w-16 shadow-[0_8px_24px_rgba(0,0,0,0.3)]"
+          />
           <div>
             <div className="text-sm font-medium text-white/65">
               Xin chào trở lại, 👋

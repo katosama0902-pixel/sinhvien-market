@@ -14,7 +14,6 @@ import {
   ShoppingBag,
   ShoppingCart,
   Tag,
-  User,
 } from "lucide-react";
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
 import { PriceAdvisorPanel } from "@/components/flows/PriceAdvisorPanel";
@@ -35,6 +34,7 @@ import {
   type ListingReportReason,
 } from "@/lib/api/user-flows";
 import type { AuthUser } from "@/lib/api/types";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 function ProductDetailContent() {
   const { user, loadingUser } = useMainShell();
@@ -268,9 +268,11 @@ function ProductDetailContent() {
           </div>
 
           <div className="mt-5 flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary">
-              <User className="h-5 w-5" />
-            </span>
+            <UserAvatar
+              userId={product.sellerId}
+              name={product.sellerName}
+              size="lg"
+            />
             <div>
               <Link
                 href={`/users/${product.sellerId}`}

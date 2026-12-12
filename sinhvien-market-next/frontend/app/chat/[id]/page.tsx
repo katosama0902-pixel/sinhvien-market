@@ -27,6 +27,7 @@ import {
   type ChatMessage,
   type ConversationSummary,
 } from "@/lib/api/user-flows";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 function formatMessageTime(value: string): string {
   if (/^\d{1,2}:\d{2}$/.test(value)) return value;
@@ -229,9 +230,11 @@ function ConversationContent() {
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 font-black text-primary">
-            {conversation?.otherUserName.charAt(0) ?? "?"}
-          </span>
+          <UserAvatar
+            userId={conversation?.otherUserId}
+            name={conversation?.otherUserName ?? "?"}
+            size="md"
+          />
           <div className="min-w-0 flex-1">
             <p className="truncate font-bold text-fg">
               {conversation?.otherUserName ?? "Đang tải..."}

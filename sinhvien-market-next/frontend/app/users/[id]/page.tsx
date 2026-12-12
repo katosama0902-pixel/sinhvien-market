@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
 import { getPublicProfile, type PublicProfile } from "@/lib/api/profile";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 function PublicProfilePageContent() {
   const params = useParams<{ id: string }>();
@@ -91,7 +92,14 @@ function PublicProfilePageContent() {
         <div className="px-5 pb-6 sm:px-8">
           <div className="-mt-12 flex flex-wrap items-end justify-between gap-4 sm:-mt-14">
             <div className="flex items-end gap-4">
-              <ProfileAvatar name={profile.name} src={profile.avatarDataUrl} />
+              <UserAvatar
+              userId={profile.id}
+              name={profile.name}
+              src={profile.avatarDataUrl}
+              size="2xl"
+              shape="rounded"
+              className="border-4 border-surface shadow-md"
+            />
               <div className="pb-1">
                 <h1 className="text-xl font-black text-fg sm:text-2xl">
                   {profile.name}
@@ -299,21 +307,6 @@ function ProfileMessage({ message }: { message: string }) {
       >
         Khám phá sản phẩm
       </Link>
-    </div>
-  );
-}
-
-function ProfileAvatar({ name, src }: { name: string; src: string | null }) {
-  return src ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={`Ảnh đại diện ${name}`}
-      className="h-24 w-24 rounded-2xl border-4 border-surface bg-surface object-cover shadow-md sm:h-28 sm:w-28"
-    />
-  ) : (
-    <div className="flex h-24 w-24 items-center justify-center rounded-2xl border-4 border-surface bg-linear-to-br from-blue-500 to-sky-600 text-3xl font-black text-white shadow-md sm:h-28 sm:w-28">
-      {name.trim().charAt(0).toLocaleUpperCase("vi") || "U"}
     </div>
   );
 }

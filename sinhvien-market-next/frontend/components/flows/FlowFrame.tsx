@@ -4,34 +4,12 @@ import type { ReactNode } from "react";
 import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  Bell,
-  Bookmark,
-  ClipboardList,
-  Coins,
-  Grid,
-  Heart,
-  LockKeyhole,
-  MessageCircle,
-  PackageOpen,
-  PlusCircle,
-  UserCheck,
-} from "lucide-react";
+import { LockKeyhole } from "lucide-react";
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
 import { cn } from "@/lib/cn";
+import { UserAvatar } from "@/components/ui/UserAvatar";
+import { personalMenuGroups } from "@/components/layout/personalMenu";
 
-const PORTAL_NAV_ITEMS = [
-  { href: "/dashboard", label: "Tổng quan", icon: Grid },
-  { href: "/my-listings", label: "Tin đã đăng", icon: PackageOpen },
-  { href: "/products/create", label: "Đăng bán mới", icon: PlusCircle },
-  { href: "/transactions", label: "Đơn mua & bán", icon: ClipboardList },
-  { href: "/requests", label: "Nhu cầu đã lưu", icon: Bookmark },
-  { href: "/wishlist", label: "Yêu thích", icon: Heart },
-  { href: "/chat", label: "Tin nhắn", icon: MessageCircle },
-  { href: "/notifications", label: "Thông báo", icon: Bell },
-  { href: "/rewards", label: "Xu thưởng", icon: Coins },
-  { href: "/profile", label: "Hồ sơ", icon: UserCheck },
-];
 
 export function UserFlowApp({ children }: { children: ReactNode }) {
   return (
@@ -99,9 +77,12 @@ export function FlowFrame({
                 <p className="mt-1 text-sm text-blue-50/90">{description}</p>
               </div>
               <div className="hidden items-center gap-2.5 rounded-2xl border border-white/20 bg-white/10 px-3.5 py-2 backdrop-blur-xs sm:flex">
-                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-white text-sm font-black text-blue-700">
-                  {user.name.trim().charAt(0).toUpperCase() || "S"}
-                </span>
+                <UserAvatar
+                  userId={user.id}
+                  name={user.name}
+                  size="md"
+                  className="h-9 w-9 border-2 border-white/70"
+                />
                 <div className="text-left">
                   <p className="text-xs font-extrabold text-white">{user.name}</p>
                   <p className="text-[11px] text-blue-100">{user.email}</p>
@@ -113,7 +94,10 @@ export function FlowFrame({
               aria-label="Điều hướng cổng sinh viên"
               className="relative mt-5 flex flex-wrap gap-1.5 border-t border-white/15 pt-4"
             >
-              {PORTAL_NAV_ITEMS.map((item) => {
+              {personalMenuGroups(user)
+                .filter((group) => group.id === "account" || group.id === "trade")
+                .flatMap((group) => group.items)
+                .map((item) => {
                 const Icon = item.icon;
                 const active =
                   pathname === item.href ||

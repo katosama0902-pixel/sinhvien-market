@@ -10,6 +10,7 @@ import {
   type LeaderboardData,
   type LeaderboardSeller,
 } from "@/lib/api/marketplace";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 const rankStyles: Record<number, { label: string; tone: string }> = {
   1: { label: "Hạng 1", tone: "border-amber-400 bg-amber-400/15 text-amber-500" },
@@ -19,25 +20,19 @@ const rankStyles: Record<number, { label: string; tone: string }> = {
 
 function SellerAvatar({
   seller,
-  size = "h-14 w-14",
+  size,
 }: {
   seller: LeaderboardSeller;
-  size?: string;
+  size: "lg" | "xl" | "2xl";
 }) {
-  return seller.avatarUrl ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
+  return (
+    <UserAvatar
+      userId={seller.id}
+      name={seller.name}
       src={seller.avatarUrl}
-      alt=""
-      className={`${size} rounded-full border-2 border-border object-cover`}
+      size={size}
+      className="border-2 border-border"
     />
-  ) : (
-    <div
-      aria-hidden="true"
-      className={`${size} flex items-center justify-center rounded-full border-2 border-border bg-gradient-to-br from-blue-500 to-sky-600 font-black text-white`}
-    >
-      {seller.name.trim().charAt(0).toUpperCase()}
-    </div>
   );
 }
 
@@ -160,7 +155,7 @@ function LeaderboardContent() {
                   <div className="relative">
                     <SellerAvatar
                       seller={seller}
-                      size={rank === 1 ? "h-20 w-20" : "h-16 w-16"}
+                      size={rank === 1 ? "2xl" : "xl"}
                     />
                     <span
                       className={`absolute -right-1 -bottom-1 flex h-7 w-7 items-center justify-center rounded-full border-2 border-surface text-xs font-black ${rankStyle.tone}`}
@@ -204,7 +199,7 @@ function LeaderboardContent() {
                       <span className="w-7 shrink-0 text-center font-black text-muted">
                         {index + 4}
                       </span>
-                      <SellerAvatar seller={seller} size="h-11 w-11" />
+                      <SellerAvatar seller={seller} size="lg" />
                       <span className="min-w-0 flex-1">
                         <span className="flex items-center gap-1 truncate text-sm font-bold text-fg">
                           {seller.name}

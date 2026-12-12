@@ -589,6 +589,68 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     return "vẫn có lịch sử sau khi lưu";
   });
 
+
+  // ------------------------------------------------------------ W12. Họp GVHD: avatar, menu, hủy đơn, Gần tôi
+  group = "UI-W12. Avatar thống nhất, menu cá nhân, hủy đơn, Gần tôi";
+  console.log("\n=== " + group + " ===");
+  await step("Đổi avatar ở Hồ sơ → header, hồ sơ công khai, trang sản phẩm cùng hiện ảnh mới", async () => {
+    await sp.goto(BASE + "/profile", { waitUntil: "networkidle" });
+    await sp.locator("main input[type=file]").first().setInputFiles(IMAGE);
+    await sp.getByText("Đã cập nhật ảnh đại diện.").first().waitFor({ timeout: 15000 });
+    const okImg = async (loc) => {
+      await loc.waitFor({ timeout: 10000 });
+      return loc.evaluate((img) => img.tagName === "IMG" && img.complete && img.naturalWidth > 0);
+    };
+    const header = sp.locator("nav button [data-testid=user-avatar]").first();
+    await sp.waitForTimeout(1500);
+    if (!(await okImg(header))) throw new Error("header vẫn là chữ cái/ảnh lỗi");
+    const hsrc = await header.getAttribute("src");
+    await sp.goto(BASE + `/users/${meId}`, { waitUntil: "networkidle" });
+    if (!(await okImg(sp.locator("main [data-testid=user-avatar]").first()))) throw new Error("hồ sơ công khai không có ảnh");
+    const mine = (await (await sellerCtx.request.get(BASE + "/api/marketplace/products?limit=100")).json()).data;
+    const own = mine.find((p) => p.sellerId === meId);
+    if (!own) throw new Error("không còn tin đang bán của người bán để kiểm tra");
+    await sp.goto(BASE + `/products/${own.id}`, { waitUntil: "networkidle" });
+    await sp.waitForTimeout(800);
+    if (!(await okImg(sp.locator("main [data-testid=user-avatar]").first()))) throw new Error("trang sản phẩm không có ảnh người bán");
+    await shot(sp, "w12-avatar-san-pham");
+    return `header src=${hsrc}`;
+  });
+  await step("Menu cá nhân chia nhóm Tài khoản / Mua bán / Ký túc xá / Khám phá", async () => {
+    await sp.goto(BASE + "/products", { waitUntil: "networkidle" });
+    await sp.locator("nav button:has([data-testid=user-avatar])").first().click();
+    const ids = await sp.locator("[data-testid^=menu-group-]").evaluateAll((els) => els.map((e) => e.dataset.testid));
+    await shot(sp, "w12-menu-ca-nhan");
+    await sp.keyboard.press("Escape");
+    if (["account", "trade", "dorm", "explore"].some((g) => !ids.includes("menu-group-" + g))) throw new Error(ids.join(","));
+    return ids.join(", ");
+  });
+  await step("BUG-09 Người mua tự hủy đơn đang chờ trên giao diện", async () => {
+    const fresh = (await (await buyerCtx.request.get(BASE + "/api/marketplace/products?limit=50")).json()).data;
+    const buyerId = (await (await buyerCtx.request.get(BASE + "/api/auth/me")).json()).data.id;
+    const prod = fresh.find((p) => p.sellerId !== buyerId && p.type === "sale");
+    const tx = await api(buyerCtx, btok, "POST", "/api/user/transactions/checkout", { productId: prod.id, type: "sale", paymentMethod: "cod", shippingAddress: "Phòng A203 KTX khu A" });
+    bp.once("dialog", (d) => d.accept());
+    await bp.goto(BASE + "/transactions", { waitUntil: "networkidle" });
+    const btn = bp.locator(`[data-testid=cancel-order]`).first();
+    await btn.waitFor({ timeout: 10000 });
+    await btn.click();
+    await bp.getByText("Đã hủy đơn hàng.").first().waitFor({ timeout: 10000 });
+    return `đơn #${tx.id} đã hủy`;
+  });
+  await step("Gần tôi làm mới danh sách và dòng tóm tắt nói rõ", async () => {
+    await bp.goto(BASE + "/products", { waitUntil: "networkidle" });
+    const summary = bp.getByTestId("result-summary");
+    const before = await summary.innerText();
+    await bp.getByText("Gần tôi").first().click();
+    await bp.waitForTimeout(2500);
+    const after = await summary.innerText();
+    const warn = await bp.getByTestId("near-me-not-in-dorm").count();
+    if (before === after && !warn) throw new Error(`không đổi: ${after}`);
+    if (/^0 sản phẩm/.test(after)) throw new Error(after);
+    return `${before} → ${after}${warn ? " (cảnh báo chưa ở KTX)" : ""}`;
+  });
+
   record(spIssues.length + bpIssues.length === 0, "Không có lỗi JS/API 5xx trong các luồng thao tác", [...spIssues, ...bpIssues].slice(0, 4).join(" | "));
   fs.writeFileSync(path.join(OUT, "ui_results.json"), JSON.stringify({ results, crawl }, null, 1));
   const passed = results.filter((r) => r.ok).length;

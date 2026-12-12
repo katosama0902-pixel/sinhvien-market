@@ -14,6 +14,7 @@ import {
   type ConversationSummary,
 } from "@/lib/api/user-flows";
 import { subscribeToChat } from "@/lib/realtime";
+import { UserAvatar } from "@/components/ui/UserAvatar";
 
 function ChatListContent() {
   const { user, loadingUser } = useMainShell();
@@ -85,9 +86,11 @@ function ChatListContent() {
               href={`/chat/${conversation.id}`}
               className="flex items-center gap-4 border-b border-border p-4 transition last:border-b-0 hover:bg-surface-2"
             >
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 font-black text-primary">
-                {conversation.otherUserName.trim().charAt(0).toLocaleUpperCase("vi")}
-              </span>
+              <UserAvatar
+                userId={conversation.otherUserId}
+                name={conversation.otherUserName}
+                size="lg"
+              />
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-2 font-bold text-fg">
                   {conversation.otherUserName}

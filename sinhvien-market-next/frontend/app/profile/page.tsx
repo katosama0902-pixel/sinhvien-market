@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
+  Eye,
   Banknote,
   Clock3,
   CreditCard,
@@ -38,6 +39,8 @@ import {
   SECURITY_QUESTIONS,
   type SecurityQuestionId,
 } from "@/lib/constants/auth";
+import { UserAvatar, announceAvatarChange } from "@/components/ui/UserAvatar";
+import { personalMenuGroups } from "@/components/layout/personalMenu";
 
 type ProfileTab = "info" | "security" | "bank";
 
@@ -186,10 +189,15 @@ function ProfileContent() {
     try {
       const imageUrl = await compressAvatar(file);
       await updateProfileAvatar(user.id, imageUrl);
+      announceAvatarChange(user.id);
       setProfile((current) =>
         current ? { ...current, avatarDataUrl: imageUrl } : current,
       );
-      setNotice("Đã cập nhật ảnh đại diện (bản xem thử).");
+      setNotice(
+        USE_MOCK
+          ? "Đã cập nhật ảnh đại diện (bản xem thử)."
+          : "Đã cập nhật ảnh đại diện.",
+      );
     } catch (cause) {
       showError(cause);
     } finally {
@@ -355,10 +363,12 @@ function ProfileContent() {
       <div className="grid gap-6 md:grid-cols-[250px_minmax(0,1fr)]">
         <aside className="h-fit overflow-hidden rounded-2xl border border-border bg-surface">
           <div className="border-b border-border p-5 text-center">
-            <Avatar
+            <UserAvatar
+              userId={profile.id}
               name={profile.name}
               src={profile.avatarDataUrl}
-              size="large"
+              size="2xl"
+              className="mx-auto border-4 border-white shadow-md dark:border-slate-800"
             />
             <h2 className="mt-3 font-extrabold text-fg">{profile.name}</h2>
             <p className="mt-0.5 truncate text-xs text-muted">{profile.email}</p>
@@ -368,6 +378,9 @@ function ProfileContent() {
             </span>
           </div>
           <nav aria-label="Điều hướng hồ sơ" className="p-2">
+            <p className="px-3 pt-1 pb-1 text-[10px] font-black tracking-wider text-muted uppercase">
+              Cài đặt hồ sơ
+            </p>
             {TABS.map(({ id, label, icon: Icon }) => (
               <button
                 key={id}
@@ -385,6 +398,39 @@ function ProfileContent() {
               </button>
             ))}
           </nav>
+          <nav
+            aria-label="Lối tắt cá nhân"
+            data-testid="profile-shortcuts"
+            className="border-t border-border p-2"
+          >
+            <Link
+              href={`/users/${profile.id}`}
+              className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-fg"
+            >
+              <Eye className="h-4 w-4" />
+              Xem hồ sơ công khai
+            </Link>
+            {user &&
+              personalMenuGroups(user)
+                .filter((group) => group.id === "trade" || group.id === "dorm")
+                .map((group) => (
+                  <div key={group.id} className="pt-2">
+                    <p className="px-3 pb-1 text-[10px] font-black tracking-wider text-muted uppercase">
+                      {group.title}
+                    </p>
+                    {group.items.map(({ href, label, icon: Icon }) => (
+                      <Link
+                        key={href}
+                        href={href}
+                        className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-muted transition hover:bg-surface-2 hover:text-fg"
+                      >
+                        <Icon className="h-4 w-4" />
+                        {label}
+                      </Link>
+                    ))}
+                  </div>
+                ))}
+          </nav>
           <div className="mx-4 mb-4 rounded-xl bg-amber-500/10 p-3 text-xs font-semibold text-amber-700 dark:text-amber-300">
             <Banknote className="mb-1 inline h-4 w-4" /> {profile.coins} xu
           </div>
@@ -401,10 +447,12 @@ function ProfileContent() {
                   </p>
                 </div>
                 <div className="flex flex-col items-center gap-4 p-5 sm:flex-row">
-                  <Avatar
+                  <UserAvatar
+                    userId={profile.id}
                     name={profile.name}
                     src={profile.avatarDataUrl}
-                    size="large"
+                    size="2xl"
+                    className="border-4 border-white shadow-md dark:border-slate-800"
                   />
                   <label className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-primary px-4 py-2.5 text-sm font-bold text-primary transition hover:bg-primary hover:text-white">
                     {avatarSaving ? (
@@ -422,7 +470,9 @@ function ProfileContent() {
                     />
                   </label>
                   <p className="text-xs text-muted">
-                    Ảnh sẽ được thu nhỏ và lưu cục bộ trong chế độ xem thử.
+                    {USE_MOCK
+                      ? "Ảnh sẽ được thu nhỏ và lưu cục bộ trong chế độ xem thử."
+                      : "Ảnh được thu nhỏ rồi lưu lên hệ thống; mọi trang (menu, tin nhắn, bảng xếp hạng…) sẽ dùng ảnh này."}
                   </p>
                 </div>
               </section>
@@ -766,33 +816,6 @@ function ProfileContent() {
         </div>
       </div>
     </div>
-  );
-}
-
-function Avatar({
-  name,
-  src,
-  size = "normal",
-}: {
-  name: string;
-  src: string | null;
-  size?: "normal" | "large";
-}) {
-  const sizeClass =
-    size === "large" ? "h-24 w-24 text-3xl" : "h-14 w-14 text-lg";
-  return src ? (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={src}
-      alt={`Ảnh đại diện ${name}`}
-      className={`${sizeClass} rounded-full border-4 border-white object-cover shadow-md dark:border-slate-800`}
-    />
-  ) : (
-    <span
-      className={`${sizeClass} inline-flex items-center justify-center rounded-full bg-linear-to-br from-blue-500 to-sky-600 font-black text-white shadow-md`}
-    >
-      {name.trim().charAt(0).toLocaleUpperCase("vi") || "U"}
-    </span>
   );
 }
 

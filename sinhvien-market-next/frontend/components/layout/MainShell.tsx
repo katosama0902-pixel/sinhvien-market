@@ -15,15 +15,12 @@ import {
   Bell,
   Camera,
   ChevronDown,
-  Coins,
   Gift,
   Grid,
-  Heart,
   Home,
   LogIn,
   LogOut,
   Menu,
-  MessageCircle,
   PlusCircle,
   Search,
   ShieldCheck,
@@ -42,6 +39,8 @@ import type { AuthUser } from "@/lib/api/types";
 import { cn } from "@/lib/cn";
 import { setFlash } from "@/lib/flash";
 import { HEADER_IMAGE_KEY } from "@/lib/api/smart-search";
+import { UserAvatar } from "@/components/ui/UserAvatar";
+import { personalMenuGroups } from "@/components/layout/personalMenu";
 
 interface MainShellContextValue {
   user: AuthUser | null;
@@ -280,7 +279,6 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
   };
 
   const isAdmin = user?.role === "admin";
-  const avatarLetter = user?.name ? user.name.trim()[0].toUpperCase() : "U";
 
   return (
     <MainShellContext.Provider
@@ -540,9 +538,12 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                         onClick={() => setUserMenuOpen((prev) => !prev)}
                         className="flex cursor-pointer items-center gap-1.5 rounded-xl border border-blue-100 bg-blue-50/70 px-2 py-1.5 text-xs font-semibold whitespace-nowrap text-slate-800 transition hover:bg-blue-100/70 2xl:gap-2 2xl:px-2.5 2xl:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-white dark:hover:bg-slate-700"
                       >
-                        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-blue-600 to-sky-500 text-xs font-extrabold text-white 2xl:h-7 2xl:w-7">
-                          {avatarLetter}
-                        </span>
+                        <UserAvatar
+                          userId={user.id}
+                          name={user.name}
+                          size="xs"
+                          className="2xl:h-7 2xl:w-7"
+                        />
                         <span className="max-w-[110px] truncate 2xl:max-w-[160px]">
                           {user.name}
                         </span>
@@ -601,139 +602,29 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                                 </Link>
                               </>
                             ) : (
-                              <>
-                                <Link
-                                  href="/residence"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
+                              personalMenuGroups(user).map((group) => (
+                                <div
+                                  key={group.id}
+                                  data-testid={`menu-group-${group.id}`}
+                                  className="border-t border-border/60 py-1 first:border-t-0"
                                 >
-                                  <Home className="h-4 w-4 text-blue-600" />
-                                  Hồ sơ lưu trú
-                                </Link>
-                                {user.roles?.includes("dorm_manager") && (
-                                  <Link
-                                    href="/admin/residence"
-                                    onClick={() => setUserMenuOpen(false)}
-                                    className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                  >
-                                    <ClipboardList className="h-4 w-4 text-blue-600" />
-                                    Xét duyệt KTX
-                                  </Link>
-                                )}
-                                {user.roles?.includes("service_staff") && (
-                                  <Link
-                                    href="/residence/services"
-                                    onClick={() => setUserMenuOpen(false)}
-                                    className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                  >
-                                    <ClipboardList className="h-4 w-4 text-blue-600" />
-                                    Xử lý yêu cầu KTX
-                                  </Link>
-                                )}
-                                <Link
-                                  href="/dashboard"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <Grid className="h-4 w-4 text-blue-600" />
-                                  Bảng điều khiển
-                                </Link>
-                                <Link
-                                  href="/profile"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <UserCheck className="h-4 w-4 text-blue-600" />
-                                  Hồ sơ cá nhân
-                                </Link>
-                                <Link
-                                  href="/my-listings"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <PlusCircle className="h-4 w-4 text-blue-600" />
-                                  Tin đăng của tôi
-                                </Link>
-                                <Link
-                                  href="/transactions"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <ClipboardList className="h-4 w-4 text-blue-600" />
-                                  Giao dịch
-                                </Link>
-                                <Link
-                                  href="/wishlist"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <Heart className="h-4 w-4 text-blue-600" />
-                                  Yêu thích
-                                </Link>
-                                <Link
-                                  href="/chat"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <MessageCircle className="h-4 w-4 text-blue-600" />
-                                  Tin nhắn
-                                </Link>
-                                <Link
-                                  href="/notifications"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <Bell className="h-4 w-4 text-blue-600" />
-                                  Thông báo
-                                </Link>
-                                <Link
-                                  href="/rewards"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <Coins className="h-4 w-4 text-blue-600" />
-                                  Xu & điểm thưởng
-                                </Link>
-                                <Link
-                                  href="/products/create"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <PlusCircle className="h-4 w-4 text-blue-600" />
-                                  Đăng bán
-                                </Link>
-                                <Link
-                                  href="/products"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                                >
-                                  <ShoppingBag className="h-4 w-4 text-blue-600" />
-                                  Khám phá sản phẩm
-                                </Link>
-                                <Link
-                                  href="/#giveaway"
-                                  onClick={() => setUserMenuOpen(false)}
-                                  className="flex items-center gap-2.5 px-4 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50/60 dark:text-sky-400 dark:hover:bg-surface-2"
-                                >
-                                  <Gift className="h-4 w-4" />
-                                  Sự kiện Giveaway
-                                </Link>
-                              </>
+                                  <p className="px-4 pt-1.5 pb-0.5 text-[10px] font-black tracking-wider text-muted uppercase">
+                                    {group.title}
+                                  </p>
+                                  {group.items.map(({ href, label, icon: Icon }) => (
+                                    <Link
+                                      key={href}
+                                      href={href}
+                                      onClick={() => setUserMenuOpen(false)}
+                                      className="flex items-center gap-2.5 px-4 py-1.5 text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
+                                    >
+                                      <Icon className="h-4 w-4 text-blue-600" />
+                                      {label}
+                                    </Link>
+                                  ))}
+                                </div>
+                              ))
                             )}
-
-                            {/* /login-role sends signed-in users straight back
-                                (useGuestRedirect), so ask to log out first. */}
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setUserMenuOpen(false);
-                                void handleQuickAccessClick({ href: "/login-role" });
-                              }}
-                              className="flex w-full cursor-pointer items-center gap-2.5 px-4 py-2 text-left text-sm font-semibold text-fg transition hover:bg-blue-50/60 dark:hover:bg-surface-2"
-                            >
-                              <Sparkles className="h-4 w-4 text-blue-600" />
-                              Chuyển cổng đăng nhập
-                            </button>
                           </div>
 
                           <div className="border-t border-border pt-1">
@@ -868,102 +759,25 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                           </Link>
                         </>
                       )}
-                      {!isAdmin && (
-                        <>
-                          <Link
-                            href="/residence"
-                            onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <Home className="h-4 w-4" />
-                            Hồ sơ lưu trú
-                          </Link>
-                          {user.roles?.includes("dorm_manager") && (
-                            <Link
-                              href="/admin/residence"
-                              onClick={() => setMobileOpen(false)}
-                              className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                            >
-                              <ClipboardList className="h-4 w-4" />
-                              Xét duyệt KTX
-                            </Link>
-                          )}
-                          {user.roles?.includes("service_staff") && (
-                            <Link
-                              href="/residence/services"
-                              onClick={() => setMobileOpen(false)}
-                              className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                            >
-                              <ClipboardList className="h-4 w-4" />
-                              Xử lý yêu cầu KTX
-                            </Link>
-                          )}
-                          <Link
-                            href="/dashboard"
-                            onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <Grid className="h-4 w-4" />
-                            Bảng điều khiển
-                          </Link>
-                          <Link
-                            href="/profile"
-                            onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <UserCheck className="h-4 w-4" />
-                            Hồ sơ cá nhân
-                          </Link>
-                          <Link
-                            href="/my-listings"
-                            onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <PlusCircle className="h-4 w-4" />
-                            Tin đăng của tôi
-                          </Link>
-                          <Link
-                            href="/transactions"
-                            onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <ClipboardList className="h-4 w-4" />
-                            Giao dịch
-                          </Link>
-                          <Link
-                            href="/wishlist"
-                            onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <Heart className="h-4 w-4" />
-                            Yêu thích
-                          </Link>
-                          <Link
-                            href="/chat"
-                            onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <MessageCircle className="h-4 w-4" />
-                            Tin nhắn
-                          </Link>
-                          <Link
-                            href="/notifications"
-                            onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <Bell className="h-4 w-4" />
-                            Thông báo
-                          </Link>
-                          <Link
-                            href="/rewards"
-                            onClick={() => setMobileOpen(false)}
-                            className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
-                          >
-                            <Coins className="h-4 w-4" />
-                            Xu & điểm thưởng
-                          </Link>
-                        </>
-                      )}
+                      {!isAdmin &&
+                        personalMenuGroups(user).map((group) => (
+                          <div key={group.id} className="pt-1">
+                            <p className="px-3 pb-0.5 text-[10px] font-black tracking-wider text-muted uppercase">
+                              {group.title}
+                            </p>
+                            {group.items.map(({ href, label, icon: Icon }) => (
+                              <Link
+                                key={href}
+                                href={href}
+                                onClick={() => setMobileOpen(false)}
+                                className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
+                              >
+                                <Icon className="h-4 w-4" />
+                                {label}
+                              </Link>
+                            ))}
+                          </div>
+                        ))}
                       <button
                         type="button"
                         onClick={handleLogout}

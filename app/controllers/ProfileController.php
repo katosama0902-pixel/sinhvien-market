@@ -216,7 +216,39 @@ class ProfileController extends Controller
     public function avatar(): void
     {
         $id = (int)($_GET['id'] ?? 0);
-        $this->serveImageBlob($id > 0 ? $this->userModel->getAvatarBlob($id) : null);
+        $blob = $id > 0 ? $this->userModel->getAvatarBlob($id) : null;
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+        if ($blob && !empty($blob['data'])) {
+            // Same URL everywhere (/users/avatar?id=N), so never serve a stale copy:
+            // the browser keeps it but revalidates with the ETag (cheap 304).
+            $etag = '"' . md5($blob['data']) . '"';
+            header('Cache-Control: no-cache');
+            header('ETag: ' . $etag);
+            if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+                http_response_code(304);
+                exit;
+            }
+            header('Content-Type: ' . $blob['mime']);
+            header('Content-Length: ' . strlen($blob['data']));
+            echo $blob['data'];
+            exit;
+        }
+        $user = $id > 0 ? $this->userModel->findById($id) : null;
+        $external = (string)($user['avatar_url'] ?? '');
+        if (preg_match('#^https://#i', $external)) {
+            header('Cache-Control: no-cache');
+            header('Location: ' . $external, true, 302);
+            exit;
+        }
+        if (($_GET['fallback'] ?? '') === 'none') {
+            // No picture: empty 204 (no console error); the UI draws the initial letter.
+            header('Cache-Control: no-cache');
+            http_response_code(204);
+            exit;
+        }
+        $this->serveImageBlob(null);
     }
 
     // ─── Lưu thông tin ngân hàng ──────────────────────────────────────────────

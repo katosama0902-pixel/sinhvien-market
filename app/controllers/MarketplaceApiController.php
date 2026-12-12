@@ -151,6 +151,18 @@ class MarketplaceApiController extends ApiController
 
         $limit = min($limit, 50);
         $offset = ($page - 1) * $limit;
+
+        // "Gần tôi" without a search query: filter the plain list by the viewer's own building.
+        $buildingId = 0;
+        $notInDormitory = false;
+        if (filter_var($_GET['nearMe'] ?? false, FILTER_VALIDATE_BOOL)) {
+            $viewerId = (int)($_SESSION['user']['id'] ?? 0);
+            if ($viewerId < 1) {
+                $this->error('LOGIN_REQUIRED', 'Đăng nhập để tìm người bán gần bạn.', 401);
+            }
+            $buildingId = (int)((new \App\Models\MarketplaceMatching())->currentBuildingId($viewerId) ?? 0);
+            $notInDormitory = $buildingId === 0;
+        }
         if ($keyword !== '') {
             $rows = $this->products->search(
                 $keyword,
@@ -160,7 +172,8 @@ class MarketplaceApiController extends ApiController
                 $condition,
                 $priceMin,
                 $priceMax,
-                $type
+                $type,
+                $buildingId
             );
         } else {
             $rows = $this->products->getActive(
@@ -170,7 +183,8 @@ class MarketplaceApiController extends ApiController
                 $condition,
                 $priceMin,
                 $priceMax,
-                $type
+                $type,
+                $buildingId
             );
         }
 
@@ -180,7 +194,8 @@ class MarketplaceApiController extends ApiController
             $condition,
             $priceMin,
             $priceMax,
-            $type
+            $type,
+            $buildingId
         );
 
         $this->successWithMeta(array_map(
@@ -191,6 +206,7 @@ class MarketplaceApiController extends ApiController
             'page' => $page,
             'limit' => $limit,
             'hasMore' => $offset + count($rows) < $total,
+            'notInDormitory' => $notInDormitory,
         ]);
     }
 

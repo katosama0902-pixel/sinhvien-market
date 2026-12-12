@@ -268,6 +268,7 @@ function ProductsCatalogInner() {
   const [imageDataUrl, setImageDataUrl] = useState<string | null>(null);
   const [flexible, setFlexible] = useState(true);
   const [nearMe, setNearMe] = useState(false);
+  const [listNotInDorm, setListNotInDorm] = useState(false);
   const [smart, setSmart] = useState<SmartSearchResponse | null>(null);
   const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
@@ -344,6 +345,7 @@ function ProductsCatalogInner() {
       condition: conditionFilter || undefined,
       priceMin: priceMin ? Number(priceMin) : undefined,
       priceMax: priceMax ? Number(priceMax) : undefined,
+      nearMe: nearMe || undefined,
     };
   }
 
@@ -364,6 +366,7 @@ function ProductsCatalogInner() {
           setProductTotal(page.total);
           setProductPage(1);
           setHasMoreProducts(page.hasMore);
+          setListNotInDorm(page.notInDormitory === true);
         })
         .catch((error: unknown) => {
           if (!active) return;
@@ -381,7 +384,7 @@ function ProductsCatalogInner() {
     };
     // listFilters() reads exactly these values.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [smartActive, smartEnabled, keyword, categoryId, typeFilter, conditionFilter, priceMin, priceMax]);
+  }, [smartActive, smartEnabled, keyword, categoryId, typeFilter, conditionFilter, priceMin, priceMax, nearMe]);
 
   async function loadMoreProducts() {
     if (loadingMore || !hasMoreProducts) return;
@@ -524,6 +527,8 @@ function ProductsCatalogInner() {
       (!priceMin || r.price === null || r.price >= Number(priceMin)),
   );
   const shownCount = smartActive ? smartResults.length : products.length;
+  // Covers the debounce before a smart/image search starts, so "0 sản phẩm" never flashes.
+  const searching = loading || (smartActive && smart === null && !loadError);
   const blockers = smart?.hardBlockers ?? {};
   const blockedCount = Object.values(blockers).reduce((a, b) => a + (b ?? 0), 0);
 
@@ -810,13 +815,25 @@ function ProductsCatalogInner() {
                   "Tất cả sản phẩm đang bán"
                 )}
               </h1>
-              <p className="mt-0.5 text-xs text-muted">
-                {smartActive
-                  ? `${shownCount} sản phẩm phù hợp, sắp xếp theo mức độ khớp với nhu cầu`
-                  : productTotal > shownCount
-                    ? `Đang hiển thị ${shownCount} / ${productTotal} sản phẩm đã được Admin kiểm duyệt`
-                    : `${shownCount} sản phẩm đã được Admin kiểm duyệt`}
+              <p className="mt-0.5 text-xs text-muted" data-testid="result-summary" aria-live="polite">
+                {searching
+                  ? imageDataUrl !== null && smartActive
+                    ? "Đang tìm kiếm sản phẩm tương đồng với ảnh của bạn…"
+                    : "Đang tìm kiếm sản phẩm…"
+                  : smartActive
+                    ? imageDataUrl !== null && activeQuery.length < 2
+                      ? `Tìm thấy ${shownCount} sản phẩm tương đồng với ảnh mẫu`
+                      : `${shownCount} sản phẩm phù hợp, sắp xếp theo mức độ khớp với nhu cầu`
+                    : productTotal > shownCount
+                      ? `Đang hiển thị ${shownCount} / ${productTotal} sản phẩm đã được Admin kiểm duyệt`
+                      : `${shownCount} sản phẩm đã được Admin kiểm duyệt`}
+                {!searching && !smartActive && nearMe && !listNotInDorm && " · người bán cùng tòa KTX với bạn"}
               </p>
+              {!loading && !smartActive && nearMe && listNotInDorm && (
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300" data-testid="near-me-not-in-dorm">
+                  ⓘ {WARNING_LABEL.not_in_dormitory}
+                </p>
+              )}
             </div>
             {smartActive && (
               <div className="flex items-center gap-2">

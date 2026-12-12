@@ -71,6 +71,8 @@ export interface MarketplaceProductFilters {
   condition?: AdminProduct["condition"];
   priceMin?: number;
   priceMax?: number;
+  /** Only sellers living in the viewer's own dormitory building (needs login). */
+  nearMe?: boolean;
 }
 
 export interface MarketplaceProductDetail extends MarketplaceProduct {
@@ -538,6 +540,8 @@ export interface MarketplaceProductPage {
   /** Number of active listings matching the filters, across all pages. */
   total: number;
   hasMore: boolean;
+  /** nearMe was asked but the viewer has no active bed, so the list is not filtered. */
+  notInDormitory?: boolean;
 }
 
 /** One page of the moderated product list, with the total so the UI can offer "Xem thêm". */
@@ -552,7 +556,11 @@ export async function getMarketplaceProductPage(
   const res = await apiRequestEnvelope<MarketplaceProduct[]>(
     `/marketplace/products?${productListQuery(filters, page)}`,
   );
-  const meta = (res.meta ?? {}) as { total?: unknown; hasMore?: unknown };
+  const meta = (res.meta ?? {}) as {
+    total?: unknown;
+    hasMore?: unknown;
+    notInDormitory?: unknown;
+  };
   const products = res.data;
   const loaded = (page - 1) * PRODUCT_PAGE_SIZE + products.length;
   const total = typeof meta.total === "number" ? meta.total : loaded;
@@ -560,7 +568,7 @@ export async function getMarketplaceProductPage(
     typeof meta.hasMore === "boolean"
       ? meta.hasMore
       : products.length === PRODUCT_PAGE_SIZE;
-  return { products, total, hasMore };
+  return { products, total, hasMore, notInDormitory: meta.notInDormitory === true };
 }
 
 function productListQuery(filters: MarketplaceProductFilters, page: number): string {
@@ -577,6 +585,7 @@ function productListQuery(filters: MarketplaceProductFilters, page: number): str
   if (filters.priceMax !== undefined) {
     search.set("priceMax", String(filters.priceMax));
   }
+  if (filters.nearMe) search.set("nearMe", "1");
 
   return search.toString();
 }

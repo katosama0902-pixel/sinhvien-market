@@ -26,7 +26,7 @@ class Product extends Model
     /**
      * Lấy danh sách sản phẩm đang active (có phân trang)
      */
-    public function getActive(int $limit = 12, int $offset = 0, int $categoryId = 0, string $condition = '', int $priceMin = 0, int $priceMax = 0, string $type = ''): array
+    public function getActive(int $limit = 12, int $offset = 0, int $categoryId = 0, string $condition = '', int $priceMin = 0, int $priceMax = 0, string $type = '', int $buildingId = 0): array
     {
         $sql = 'SELECT p.*, c.name AS category_name, u.name AS seller_name,
                        u.is_student_verified AS seller_verified,
@@ -39,7 +39,7 @@ class Product extends Model
                 WHERE p.status = "active"';
         $params = [];
 
-        [$filterSql, $filterParams] = $this->listFilterSql($categoryId, $condition, $priceMin, $priceMax, $type);
+        [$filterSql, $filterParams] = $this->listFilterSql($categoryId, $condition, $priceMin, $priceMax, $type, $buildingId);
         $sql .= $filterSql;
         $params = array_merge($params, $filterParams);
 
@@ -54,7 +54,7 @@ class Product extends Model
     /**
      * Tìm kiếm FULLTEXT theo từ khóa
      */
-    public function search(string $keyword, int $categoryId = 0, int $limit = 12, int $offset = 0, string $condition = '', int $priceMin = 0, int $priceMax = 0, string $type = ''): array
+    public function search(string $keyword, int $categoryId = 0, int $limit = 12, int $offset = 0, string $condition = '', int $priceMin = 0, int $priceMax = 0, string $type = '', int $buildingId = 0): array
     {
         $sql = "SELECT p.*, c.name AS category_name, u.name AS seller_name,
                        u.is_student_verified AS seller_verified,
@@ -70,7 +70,7 @@ class Product extends Model
 
         $params = [$keyword, $keyword];
 
-        [$filterSql, $filterParams] = $this->listFilterSql($categoryId, $condition, $priceMin, $priceMax, $type);
+        [$filterSql, $filterParams] = $this->listFilterSql($categoryId, $condition, $priceMin, $priceMax, $type, $buildingId);
         $sql .= $filterSql;
         $params = array_merge($params, $filterParams);
 
@@ -85,7 +85,7 @@ class Product extends Model
      * Số tin active khớp bộ lọc (và từ khóa nếu có): cùng điều kiện với getActive()/search(),
      * để trang danh sách biết còn bao nhiêu tin chưa tải.
      */
-    public function countListed(string $keyword = '', int $categoryId = 0, string $condition = '', int $priceMin = 0, int $priceMax = 0, string $type = ''): int
+    public function countListed(string $keyword = '', int $categoryId = 0, string $condition = '', int $priceMin = 0, int $priceMax = 0, string $type = '', int $buildingId = 0): int
     {
         $sql = 'SELECT COUNT(*) FROM products p WHERE p.status = "active"';
         $params = [];
@@ -93,7 +93,7 @@ class Product extends Model
             $sql .= ' AND MATCH(p.title, p.description) AGAINST(? IN NATURAL LANGUAGE MODE)';
             $params[] = $keyword;
         }
-        [$filterSql, $filterParams] = $this->listFilterSql($categoryId, $condition, $priceMin, $priceMax, $type);
+        [$filterSql, $filterParams] = $this->listFilterSql($categoryId, $condition, $priceMin, $priceMax, $type, $buildingId);
 
         return $this->count($sql . $filterSql, array_merge($params, $filterParams));
     }
@@ -103,7 +103,7 @@ class Product extends Model
      *
      * @return array{0: string, 1: list<int|string>}
      */
-    private function listFilterSql(int $categoryId, string $condition, int $priceMin, int $priceMax, string $type): array
+    private function listFilterSql(int $categoryId, string $condition, int $priceMin, int $priceMax, string $type, int $buildingId = 0): array
     {
         $sql = '';
         $params = [];
@@ -126,6 +126,16 @@ class Product extends Model
         if (in_array($type, ['sale', 'exchange', 'auction'], true)) {
             $sql .= ' AND p.type = ?';
             $params[] = $type;
+        }
+        if ($buildingId > 0) {
+            // "Gần tôi": sellers who currently hold an active bed in the same building.
+            $sql .= " AND p.user_id IN (
+                SELECT a.user_id FROM residence_bed_allocations a
+                JOIN residence_beds bd ON bd.id = a.bed_id
+                JOIN residence_rooms r ON r.id = bd.room_id
+                JOIN residence_floors f ON f.id = r.floor_id
+                WHERE f.building_id = ? AND a.status = 'active' AND CURDATE() BETWEEN a.start_date AND a.end_date)";
+            $params[] = $buildingId;
         }
 
         return [$sql, $params];

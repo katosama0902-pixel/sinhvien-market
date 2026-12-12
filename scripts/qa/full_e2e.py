@@ -247,6 +247,14 @@ check("Người mua đăng nhập", buyer.login(BUYER["email"], TEST_PW), 200)
 check("Người dùng thứ ba đăng nhập", other.login(OTHER["email"], TEST_PW), 200)
 check("Quản lý KTX đăng nhập", mgr.login(MANAGER_EMAIL, TEST_PW), 200)
 check("Admin đăng nhập cổng Admin", admin.login(ADMIN_EMAIL, TEST_PW, role="admin"), 200)
+# BUG-03: quản lý / nhân viên KTX đăng nhập được ở cổng quản trị và được đưa vào khu quản lý KTX
+mgr_portal = Client("mgr_portal")
+st_mp, js_mp = mgr_portal.login(MANAGER_EMAIL, TEST_PW, role="admin")
+record(st_mp == 200 and (js_mp.get("data") or {}).get("redirectTo") == "/admin/residence",
+       "BUG-03 Quản lý KTX đăng nhập cổng quản trị -> /admin/residence", f"{st_mp} {(js_mp.get('data') or {}).get('redirectTo')}")
+check("BUG-03 Sinh viên thường không vào được cổng quản trị", Client("stu_portal").login(OTHER["email"], TEST_PW, role="admin"), 401)
+# Mỗi tài khoản chỉ giữ một phiên: đăng nhập lại phiên chính của quản lý KTX cho các bước sau.
+check("Quản lý KTX đăng nhập lại (phiên chính)", mgr.login(MANAGER_EMAIL, TEST_PW), 200)
 fp = Client("fp"); fp.refresh_csrf()
 q = check("Quên mật khẩu: lấy câu hỏi bảo mật", fp.call("POST", "/api/auth/password/forgot/question", {"email": new_email}), 200)
 check("Quên mật khẩu: trả lời sai -> lỗi", fp.call("POST", "/api/auth/password/forgot/answer", {"email": new_email, "answer": "sai"}), (400, 401, 422))
@@ -452,11 +460,35 @@ p3 = next((p for p in plist if p.get("type") == "sale" and p.get("sellerId") == 
 if p3:
     tx3 = check("Đặt mua COD (để hủy)", other.call("POST", "/api/user/transactions/checkout", {"productId": p3["id"], "type": "sale", "paymentMethod": "cod", "shippingAddress": "Phòng C101 KTX khu C"}), (200, 201)) or {}
     check("Người bán hủy đơn", seller.call("POST", "/api/user/transactions/status", {"id": tx3.get("id"), "status": "cancelled"}), 200)
+    # BUG-09: người mua tự hủy đơn khi người bán chưa xác nhận; sau khi đã giao thì không hủy được
+    tx4 = check("BUG-09 Đặt mua COD (người mua sẽ tự hủy)", other.call("POST", "/api/user/transactions/checkout", {"productId": p3["id"], "type": "sale", "paymentMethod": "cod", "shippingAddress": "Phòng C101 KTX khu C"}), (200, 201)) or {}
+    check("BUG-09 Người mua hủy đơn đang chờ", other.call("POST", "/api/user/transactions/status", {"id": tx4.get("id"), "status": "cancelled"}), 200)
+    notes9 = items(check("BUG-09 Người bán nhận thông báo hủy", seller.call("GET", "/api/user/notifications"), 200))
+    record(any("hủy" in (n.get("title") or "").lower() for n in notes9), "BUG-09 Có thông báo 'Đơn hàng đã bị hủy'", f"{len(notes9)} thông báo")
+    tx5 = check("BUG-09 Đặt mua COD lần nữa", other.call("POST", "/api/user/transactions/checkout", {"productId": p3["id"], "type": "sale", "paymentMethod": "cod", "shippingAddress": "Phòng C101 KTX khu C"}), (200, 201)) or {}
+    check("BUG-09 Người bán xác nhận giao", seller.call("POST", "/api/user/transactions/status", {"id": tx5.get("id"), "status": "shipping"}), 200)
+    check("BUG-09 Người mua không hủy được đơn đang giao", other.call("POST", "/api/user/transactions/status", {"id": tx5.get("id"), "status": "cancelled"}), 409)
+    check("BUG-09 Dọn dẹp: người bán hủy đơn", seller.call("POST", "/api/user/transactions/status", {"id": tx5.get("id"), "status": "cancelled"}), 200)
     back = check("Tin được mở bán lại sau khi hủy", guest.call("GET", f"/api/marketplace/product?id={p3['id']}"), 200) or {}
     record(back.get("status") in (None, "active"), "Trạng thái tin = active", str(back.get("status")))
 
 # ================================================================ F. AI
 section("F. Tìm kiếm AI đa phương thức và nhu cầu")
+# "Gần tôi" trên danh sách thường (không gõ từ khóa) phải lọc theo tòa KTX của người xem
+st_all, js_all = buyer.call("GET", "/api/marketplace/products?limit=50")
+st_near, js_near = buyer.call("GET", "/api/marketplace/products?limit=50&nearMe=1")
+tot_all = ((js_all or {}).get("meta") or {}).get("total")
+meta_near = (js_near or {}).get("meta") or {}
+record(st_near == 200 and meta_near.get("notInDormitory") is False and isinstance(meta_near.get("total"), int) and meta_near["total"] < (tot_all or 0),
+       "Gần tôi lọc danh sách theo tòa KTX", f"{meta_near.get('total')} / {tot_all} tin, notInDormitory={meta_near.get('notInDormitory')}")
+near_ids = [p["sellerId"] for p in ((js_near or {}).get("data") or [])]
+bld = sql(f"SELECT f.building_id FROM residence_bed_allocations a JOIN residence_beds bd ON bd.id=a.bed_id JOIN residence_rooms r ON r.id=bd.room_id JOIN residence_floors f ON f.id=r.floor_id WHERE a.user_id={buyer_id_pre} AND a.status='active' LIMIT 1")
+if bld and near_ids:
+    same = sql("SELECT DISTINCT a.user_id FROM residence_bed_allocations a JOIN residence_beds bd ON bd.id=a.bed_id JOIN residence_rooms r ON r.id=bd.room_id JOIN residence_floors f ON f.id=r.floor_id "
+               f"WHERE f.building_id={bld[0][0]} AND a.status='active'")
+    same_ids = {int(r[0]) for r in same}
+    record(all(int(i) in same_ids for i in near_ids), "Mọi người bán trong 'Gần tôi' ở cùng tòa", f"{len(set(near_ids))} người bán")
+check("Gần tôi khi chưa đăng nhập -> 401", guest.call("GET", "/api/marketplace/products?nearMe=1"), 401)
 r1 = check("Tìm kiếm AI bằng mô tả", buyer.call("POST", "/api/marketplace/smart-search", {"description": "cần nồi cơm điện nhỏ cho phòng ký túc xá", "limit": 10}), 200) or {}
 record(r1.get("mode") in ("gemini", "hybrid", "semantic", "keyword", "local") and len(r1.get("results") or []) > 0,
        "Có kết quả + chế độ tìm", f"mode={r1.get('mode')} model={r1.get('modelKey')} n={len(r1.get('results') or [])} {buyer.last_ms}ms")

@@ -62,6 +62,74 @@ class GoogleAiService
     }
 
     /**
+     * Prompt answered with Google Search grounding: Gemini looks the facts up on the
+     * web and reports the pages it used. Returns the text and the source pages
+     * (title + link), or null on any failure.
+     *
+     * @return array{text:string, sources:list<array{title:string, url:string}>}|null
+     */
+    public static function tryAskGrounded(string $prompt, int $timeoutSeconds = 20): ?array
+    {
+        $apiKey = self::apiKey();
+        if ($apiKey === '') {
+            return null;
+        }
+        $deadline = microtime(true) + max(1, $timeoutSeconds);
+        foreach (self::models() as $model) {
+            $left = (int)floor($deadline - microtime(true));
+            if ($left < 3) {
+                break;
+            }
+            $data = self::call($model, [
+                'contents' => [['parts' => [['text' => $prompt]]]],
+                'tools' => [['google_search' => new \stdClass()]],
+                'generationConfig' => ['temperature' => 0.2, 'maxOutputTokens' => 1024],
+            ], $apiKey, $left);
+            $parts = $data['candidates'][0]['content']['parts'] ?? null;
+            if (!is_array($parts)) {
+                continue;
+            }
+            $text = trim(implode('', array_map(fn ($p) => (string)($p['text'] ?? ''), $parts)));
+            if ($text === '') {
+                continue;
+            }
+            $sources = [];
+            foreach ($data['candidates'][0]['groundingMetadata']['groundingChunks'] ?? [] as $chunk) {
+                $url = (string)($chunk['web']['uri'] ?? '');
+                if ($url !== '' && preg_match('#^https://#i', $url)) {
+                    $sources[$url] = ['title' => mb_substr((string)($chunk['web']['title'] ?? parse_url($url, PHP_URL_HOST)), 0, 120), 'url' => $url];
+                }
+            }
+            return ['text' => $text, 'sources' => array_values(array_slice($sources, 0, 6))];
+        }
+        return null;
+    }
+
+    /** Raw generateContent call; decoded JSON or null. */
+    private static function call(string $model, array $payload, string $apiKey, int $timeoutSeconds): ?array
+    {
+        $ch = curl_init(self::API_BASE . rawurlencode($model) . ':generateContent');
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json', 'x-goog-api-key: ' . $apiKey]);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+        curl_setopt($ch, CURLOPT_TIMEOUT, $timeoutSeconds);
+        $env = $_ENV['APP_ENV'] ?? (getenv('APP_ENV') ?: 'production');
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, !in_array($env, ['local', 'development'], true));
+        $response = curl_exec($ch);
+        if (curl_error($ch)) {
+            error_log("Google AI Connection Error ($model): " . curl_error($ch));
+            return null;
+        }
+        $data = json_decode((string)$response, true);
+        if (isset($data['error']['message'])) {
+            error_log("Google AI API Error ($model): " . $data['error']['message']);
+            return null;
+        }
+        return is_array($data) ? $data : null;
+    }
+
+    /**
      * Tries the models in order within ONE time budget. The budget covers the
      * whole fallback chain, so an overloaded Gemini can never push a request a
      * user is waiting on past PHP's max_execution_time (it used to be per model:

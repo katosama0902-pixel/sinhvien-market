@@ -383,7 +383,8 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await bp.goto(`${BASE}/products/${negotiable.id}`, { waitUntil: "networkidle" });
     await bp.getByRole("button", { name: /Trợ lý trả giá AI/ }).click();
     const panel = bp.getByRole("region", { name: "Trợ lý trả giá AI" });
-    await panel.getByText(/Khoảng giá hợp lý/).waitFor({ timeout: 30000 });
+    await panel.getByText(/Khoảng giá hợp lý/).waitFor({ timeout: 60000 });
+    await panel.getByTestId("price-attribution").waitFor({ timeout: 5000 });
     await panel.scrollIntoViewIfNeeded();
     await shot(bp, "23-tro-ly-tra-gia");
     return (await panel.getByTestId("suggested-offer").innerText()).trim();
@@ -404,11 +405,18 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await sp.goto(BASE + "/products/create", { waitUntil: "networkidle" });
     await sp.getByPlaceholder(/Giáo trình Giải tích/).fill("Nồi cơm điện mini 1L");
     await sp.locator("select").first().selectOption({ label: negotiable.categoryName });
+    // The photo comes before the price: the AI scans it first.
+    await sp.locator("main input[type=file]").first().setInputFiles(IMAGE);
     await sp.getByRole("button", { name: /Gợi ý giá bán/ }).click();
-    await sp.getByRole("status").filter({ hasText: /món tương tự|Chưa có món/ }).waitFor({ timeout: 20000 });
+    const box = sp.getByTestId("price-suggestion");
+    await box.waitFor({ timeout: 60000 });
+    await box.scrollIntoViewIfNeeded();
     await shot(sp, "25-goi-y-gia-ban");
     const price = await sp.locator("input[type=number]").first().inputValue();
-    return price ? `giá điền sẵn ${price}đ` : "không có dữ liệu so sánh (giá để trống)";
+    const source = (await box.getByTestId("price-attribution").innerText().catch(() => "")).trim();
+    const scanned = await box.getByTestId("price-image-scan").count();
+    if (price && !source.includes("Nguồn:")) throw new Error("thiếu dòng nguồn định giá");
+    return price ? `giá điền sẵn ${price}đ · ${scanned ? "đã quét ảnh" : "không quét được ảnh"} · ${source.slice(0, 110)}` : "không có dữ liệu so sánh (giá để trống)";
   });
 
   // ------------------------------------------------------------ 9. Bán kính & điểm hẹn

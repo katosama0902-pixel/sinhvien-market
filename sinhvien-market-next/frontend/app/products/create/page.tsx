@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { LoaderCircle, PackagePlus, Sparkles } from "lucide-react";
+import { ImageUp, LoaderCircle, PackagePlus, Sparkles } from "lucide-react";
 import {
   FlowAlert,
   UserFlowApp,
@@ -11,7 +11,8 @@ import {
 import { useMainShell } from "@/components/layout/MainShell";
 import { Button } from "@/components/ui/Button";
 import { getMarketplaceCategories } from "@/lib/api/marketplace";
-import { createListing, getPriceAdvice, type PriceAdvice } from "@/lib/api/user-flows";
+import { CONDITION_LABEL, PriceImageScanCard, PriceSourcesBlock } from "@/components/flows/PriceSources";
+import { compressListingImage, createListing, getPriceAdvice, type PriceAdvice } from "@/lib/api/user-flows";
 import type { AdminCategory, ProductCondition, ProductType } from "@/lib/types/admin";
 
 const fieldClass =
@@ -41,15 +42,19 @@ function CreateListingContent() {
   const [adviceBusy, setAdviceBusy] = useState(false);
   const [adviceError, setAdviceError] = useState("");
 
+  // Step 1 scans the photo (when there is one), step 2 looks up the market price, step 3 blends.
   async function suggestPrice() {
     if (!user) return;
     setAdviceBusy(true);
     setAdviceError("");
     try {
+      const imageDataUrl = image ? await compressListingImage(image) : undefined;
       const result = await getPriceAdvice(user, {
         title: form.title.trim(),
         categoryId: Number(form.categoryId),
         condition: form.condition,
+        imageDataUrl,
+        research: true,
       });
       setAdvice(result);
       if (result.suggestedListPrice !== null) {
@@ -206,6 +211,40 @@ function CreateListingContent() {
         </div>
 
         <label className="block text-sm font-bold text-fg">
+          Ảnh sản phẩm
+          <span className="ml-1 text-xs font-normal text-muted">
+            (tải ảnh trước khi bấm gợi ý giá: AI sẽ quét tình trạng thật của món đồ)
+          </span>
+          <input
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+            className={`${fieldClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-primary`}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (!file) {
+                setImage(undefined);
+                setAdvice(null);
+                return;
+              }
+              if (file.size > 3 * 1024 * 1024) {
+                setError("Ảnh sản phẩm không được vượt quá 3MB.");
+                event.target.value = "";
+                setImage(undefined);
+                return;
+              }
+              setError("");
+              setImage(file);
+              setAdvice(null);
+            }}
+          />
+          {image && (
+            <span className="mt-1 block text-xs font-normal text-muted">
+              {image.name}
+            </span>
+          )}
+        </label>
+
+        <label className="block text-sm font-bold text-fg">
           Hình thức *
           <select
             className={fieldClass}
@@ -248,20 +287,54 @@ function CreateListingContent() {
                 onClick={() => void suggestPrice()}
               >
                 {adviceBusy ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-                Gợi ý giá bán (AI)
+                {adviceBusy ? (image ? "AI đang quét ảnh & tra giá…" : "AI đang tra giá thị trường…") : "Gợi ý giá bán (AI)"}
               </Button>
-              {(form.title.trim().length < 3 || !form.categoryId) && (
+              {form.title.trim().length < 3 || !form.categoryId ? (
                 <span className="text-xs text-muted">Nhập tiêu đề và chọn danh mục trước.</span>
+              ) : (
+                !image && (
+                  <span className="inline-flex items-center gap-1 text-xs text-muted">
+                    <ImageUp className="h-3.5 w-3.5" />
+                    Chưa có ảnh: AI chỉ tra giá theo tên món.
+                  </span>
+                )
               )}
             </div>
             {adviceError && <p role="alert" className="mt-1 text-xs font-semibold text-rose-600">{adviceError}</p>}
             {advice && (
-              <p role="status" className="mt-2 rounded-xl bg-primary/5 px-3 py-2 text-xs leading-5 text-muted">
-                {advice.fairRange && advice.suggestedListPrice !== null
-                  ? `Đã điền giá gợi ý ${advice.suggestedListPrice.toLocaleString("vi-VN")}đ (còn chỗ để người mua trả giá). Món tương tự đang được mua bán trong khoảng ${advice.fairRange.low.toLocaleString("vi-VN")}đ – ${advice.fairRange.high.toLocaleString("vi-VN")}đ. `
-                  : ""}
-                {advice.basis}
-              </p>
+              <div role="status" data-testid="price-suggestion" className="mt-3 space-y-2 rounded-2xl border border-primary/20 bg-primary/5 p-3">
+                {advice.imageScan && (
+                  <PriceImageScanCard
+                    scan={advice.imageScan}
+                    sellerCondition={advice.sellerCondition}
+                    conditionUsed={advice.conditionUsed}
+                  />
+                )}
+                {advice.imageScan?.adjusted &&
+                  advice.conditionUsed &&
+                  advice.conditionUsed !== "worn" &&
+                  advice.conditionUsed !== form.condition && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() =>
+                        setForm((current) => ({
+                          ...current,
+                          condition: advice.conditionUsed as ProductCondition,
+                        }))
+                      }
+                    >
+                      Đổi tình trạng thành “{CONDITION_LABEL[advice.conditionUsed]}”
+                    </Button>
+                  )}
+                <p className="text-xs leading-5 text-muted">
+                  {advice.fairRange && advice.suggestedListPrice !== null
+                    ? `Đã điền giá gợi ý ${advice.suggestedListPrice.toLocaleString("vi-VN")}đ (còn chỗ để người mua trả giá), khoảng hợp lý ${advice.fairRange.low.toLocaleString("vi-VN")}đ – ${advice.fairRange.high.toLocaleString("vi-VN")}đ. `
+                    : ""}
+                  {advice.basis}
+                </p>
+                <PriceSourcesBlock advice={advice} />
+              </div>
             )}
           </div>
         )}
@@ -304,35 +377,6 @@ function CreateListingContent() {
             Thỏa thuận sẽ được thực hiện qua tin nhắn với người bán.
           </p>
         )}
-
-        <label className="block text-sm font-bold text-fg">
-          Ảnh sản phẩm
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif"
-            className={`${fieldClass} file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-primary`}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (!file) {
-                setImage(undefined);
-                return;
-              }
-              if (file.size > 3 * 1024 * 1024) {
-                setError("Ảnh sản phẩm không được vượt quá 3MB.");
-                event.target.value = "";
-                setImage(undefined);
-                return;
-              }
-              setError("");
-              setImage(file);
-            }}
-          />
-          {image && (
-            <span className="mt-1 block text-xs font-normal text-muted">
-              {image.name}
-            </span>
-          )}
-        </label>
 
         <div className="rounded-xl bg-surface-2 px-4 py-3 text-xs leading-5 text-muted">
           Tin đăng mới có thể cần được duyệt trước khi hiển thị công khai. Ảnh

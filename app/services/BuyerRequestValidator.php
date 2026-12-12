@@ -109,7 +109,11 @@ final class BuyerRequestValidator
     }
 
     /** @return array{0:?string,1:?string} [mime, binary] from a base64 data URL */
-    private static function image(mixed $dataUrl): array
+    /**
+     * Decode an image data URL (JPG/PNG/WEBP, ≤ 2 MB) into [mime, bytes], or [null, null]
+     * when empty. Also used by the price suggestion's image scan.
+     */
+    public static function image(mixed $dataUrl): array
     {
         if ($dataUrl === null || $dataUrl === '') {
             return [null, null];

@@ -545,6 +545,19 @@ if pa_target:
     cat_id = pa_target.get("categoryId") or cats[0]["id"]
     new = check("Gợi ý giá bán khi đăng tin", seller.call("POST", "/api/marketplace/price-advice", {"title": pa_target["title"], "categoryId": cat_id, "condition": "used"}), 200) or {}
     record(new.get("suggestedListPrice") is not None, "Có giá bán gợi ý", f"{new.get('suggestedListPrice')} trong {new.get('fairRange')}")
+    img_url = "data:image/jpeg;base64," + base64.b64encode(tiny_jpeg()).decode()
+    rich = check("Gợi ý giá có quét ảnh + tra giá thị trường", seller.call("POST", "/api/marketplace/price-advice", {"title": pa_target["title"], "categoryId": cat_id, "condition": "like_new", "imageDataUrl": img_url, "research": True}), 200) or {}
+    att = rich.get("attribution") or ""
+    record(att.startswith("Định giá") and "Nguồn:" in att and "SinhVienMarket" in att, "Có dòng 'Định giá … – Nguồn: …'", att[:180])
+    scan = rich.get("imageScan")
+    record(bool((scan or {}).get("item")) or bool(rich.get("notes")), "AI quét ảnh trước khi định giá (hoặc nói rõ vì sao bỏ qua)",
+           json.dumps(scan if scan else rich.get("notes"), ensure_ascii=False)[:180])
+    mk = rich.get("market")
+    record((mk or {}).get("method") in ("google_search", "ai_estimate") or bool(rich.get("notes")), "Có giá thị trường ngoài sàn (hoặc nói rõ vì sao bỏ qua)",
+           json.dumps({k: (mk or {}).get(k) for k in ("method", "newPrice", "usedLow", "usedHigh")} if mk else rich.get("notes"), ensure_ascii=False))
+    if mk and scan:
+        record("Gemini" in att, "Dòng nguồn ghi 'Hệ thống AI Gemini'", att[:120])
+check("Ảnh gợi ý giá không hợp lệ -> 422", seller.call("POST", "/api/marketplace/price-advice", {"title": "Máy tính Casio", "categoryId": cats[0]["id"], "condition": "used", "imageDataUrl": "data:image/jpeg;base64,AAAA"}), 422)
 check("Khách chưa đăng nhập -> 401", guest.call("POST", "/api/marketplace/price-advice", {"productId": plist[0]["id"]}), 401)
 check("Thiếu CSRF -> 403", buyer.call("POST", "/api/marketplace/price-advice", {"productId": plist[0]["id"]}, csrf=False), (400, 403, 419))
 check("Tin không tồn tại -> 404", buyer.call("POST", "/api/marketplace/price-advice", {"productId": 99999999}), 404)

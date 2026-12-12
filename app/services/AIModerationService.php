@@ -166,6 +166,12 @@ Kèm theo là ẢNH SẢN PHẨM người bán tải lên. Kiểm tra thêm trê
         return $prompt;
     }
 
+    /** Same downscale, for other Gemini vision calls (price-suggestion image scan). */
+    public static function shrinkForAi(string $image, string $mime): array
+    {
+        return self::shrink($image, $mime);
+    }
+
     /**
      * Downscale to MAX_IMAGE_SIDE before sending (fewer tokens, faster). Without the GD
      * extension the original is sent (uploads are already capped at 3 MB).

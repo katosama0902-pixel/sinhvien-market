@@ -12,9 +12,12 @@ namespace App\Services\Matching;
  *      (new 1.00, like_new 0.85, used 0.70, worn 0.50);
  *   3. asking prices of unsold listings are discounted (sellers usually come down),
  *      realised prices of sold items are used as is and weigh more;
- *   4. the fair range is the weighted 25th–75th percentile, the fair price the median.
+ *   4. the fair range is the weighted 25th–75th percentile, the fair price the median;
+ *   5. optionally, the market price found on the web (MarketPriceResearch, Gemini with
+ *      Google Search) is converted to the same condition and blended in: the more
+ *      comparables the marketplace has, the more its own prices weigh.
  *
- * Pure: no database, no network. The controller fetches comparables and context.
+ * Pure: no database, no network. The controller fetches comparables, market and context.
  */
 final class PriceAdvisor
 {
@@ -30,13 +33,23 @@ final class PriceAdvisor
     public const PICKUP_DISCOUNT = 0.05;
     public const STALE_LISTING_DAYS = 14;
     public const ROUND_TO = 5000;
+    /** Share of the blended price taken from marketplace comparables, by their confidence. */
+    public const PLATFORM_SHARE = ['high' => 0.70, 'medium' => 0.50, 'low' => 0.30];
+    /** Same, when the market price is Gemini's own estimate (no web pages behind it). */
+    public const PLATFORM_SHARE_ESTIMATE = ['high' => 0.80, 'medium' => 0.60, 'low' => 0.40];
+    /** A second-hand item bought new sells for about this share of the shop price. */
+    public const RESALE_FACTOR = 0.85;
+    /** Marketplace and web prices "agree" when their fair prices are this close. */
+    public const AGREE_TOLERANCE = 0.35;
+    /** Order used to pick the more cautious of two condition grades. */
+    public const CONDITION_ORDER = ['new' => 0, 'like_new' => 1, 'used' => 2, 'worn' => 3];
 
     /**
      * @param array{title:string, condition:string, price?:int|null, createdAt?:string|null} $target
      * @param list<array{id:int, title:string, price:int, condition:string, status:string}> $candidates
      *        same-category listings; status 'sold' (price = realised price) or 'active' (asking price)
-     * @param array{role?:string, sameBuilding?:bool, buildingName?:string|null, now?:int} $context
-     *        role 'buyer' (default) or 'seller'
+     * @param array{role?:string, sameBuilding?:bool, buildingName?:string|null, now?:int, market?:array|null} $context
+     *        role 'buyer' (default) or 'seller'; market = MarketPriceResearch::marketPrices() result
      */
     public static function advise(array $target, array $candidates, array $context = []): array
     {
@@ -57,6 +70,10 @@ final class PriceAdvisor
         }
 
         $confidence = count($points) >= 5 ? 'high' : (count($points) >= 3 ? 'medium' : 'low');
+        $market = is_array($context['market'] ?? null) ? self::marketRange($context['market'], $condition) : null;
+        $platform = null;
+        $share = null;
+        $low = $fair = $high = null;
         if ($points) {
             $low = self::weightedQuantile($points, 0.25);
             $fair = self::weightedQuantile($points, 0.50);
@@ -66,6 +83,23 @@ final class PriceAdvisor
                 $low = min($low, $fair * 0.85);
                 $high = max($high, $fair * 1.15);
             }
+            $platform = ['low' => self::round($low), 'fair' => self::round($fair), 'high' => self::round($high), 'count' => count($points)];
+            if ($market !== null) {
+                $share = ($market['method'] === 'google_search' ? self::PLATFORM_SHARE : self::PLATFORM_SHARE_ESTIMATE)[$confidence];
+                $agree = abs($fair - $market['fair']) <= self::AGREE_TOLERANCE * max($fair, $market['fair']);
+                $low = $share * $low + (1 - $share) * $market['low'];
+                $fair = $share * $fair + (1 - $share) * $market['fair'];
+                $high = $share * $high + (1 - $share) * $market['high'];
+                if ($agree) {
+                    // Two independent sources say the same: trust the result a level more.
+                    $confidence = $confidence === 'low' ? 'medium' : 'high';
+                }
+            }
+        } elseif ($market !== null) {
+            // Nothing similar on the marketplace: the web market price is all there is.
+            $share = 0.0;
+            [$low, $fair, $high] = [$market['low'], $market['fair'], $market['high']];
+            $confidence = $market['method'] === 'google_search' && $market['sourceCount'] >= 2 ? 'medium' : 'low';
         } elseif ($listPrice !== null) {
             // No comparables at all: fall back on the asking price itself.
             $fair = $listPrice * self::ASKING_DISCOUNT;
@@ -77,6 +111,7 @@ final class PriceAdvisor
                 'verdict' => null, 'suggestedOffer' => null, 'maxPrice' => null, 'suggestedListPrice' => null,
                 'terms' => [], 'comparables' => [],
                 'basis' => 'Chưa có món tương tự trên sàn để so sánh giá.',
+                'conditionUsed' => $condition, 'platformRange' => null, 'marketRange' => null, 'weights' => null,
             ];
         }
         $low = self::round($low);
@@ -124,11 +159,122 @@ final class PriceAdvisor
                 'id' => $c['id'], 'title' => $c['title'], 'price' => $c['price'],
                 'condition' => $c['condition'], 'status' => $c['status'],
             ], $comparables),
-            'basis' => count($points)
-                ? sprintf('Dựa trên %d món tương tự trên sàn (%d đã bán), quy đổi theo tình trạng.', count($points),
-                    count(array_filter($comparables, fn ($c) => $c['status'] === 'sold')))
-                : 'Chưa có món tương tự trên sàn; ước lượng từ giá người bán đưa ra.',
+            'basis' => self::basis(count($points), count(array_filter($comparables, fn ($c) => $c['status'] === 'sold')),
+                $market['method'] ?? null, $share),
+            'conditionUsed' => $condition,
+            'platformRange' => $platform,
+            'marketRange' => $market === null ? null : [
+                'low' => self::round($market['low']), 'fair' => self::round($market['fair']),
+                'high' => self::round($market['high']), 'newPrice' => $market['newPrice'], 'method' => $market['method'],
+            ],
+            'weights' => $share === null ? null : ['platform' => $share, 'market' => round(1 - $share, 2)],
         ];
+    }
+
+    /**
+     * The more cautious of the seller's grade and the one the image scan saw. A scan with
+     * low confidence is ignored, and a scan never makes an item look better than claimed.
+     */
+    public static function cautiousCondition(string $claimed, ?string $scanned, string $scanConfidence): string
+    {
+        $claimed = isset(self::CONDITION_ORDER[$claimed]) ? $claimed : 'used';
+        if ($scanned === null || !isset(self::CONDITION_ORDER[$scanned]) || $scanConfidence === 'low') {
+            return $claimed;
+        }
+        return self::CONDITION_ORDER[$scanned] > self::CONDITION_ORDER[$claimed] ? $scanned : $claimed;
+    }
+
+    /**
+     * "Định giá … – Nguồn: …": where the numbers come from, in the words shown to users.
+     * @param ?string $marketMethod 'google_search' | 'ai_estimate' | null (no market price)
+     * @param list<array{title:string, url:string}> $webSources
+     */
+    public static function attribution(?int $price, int $platformCount, bool $scanned, ?string $marketMethod, array $webSources, bool $aiMessage = false): string
+    {
+        $ai = [];
+        if ($scanned) {
+            $ai[] = 'quét ảnh';
+        }
+        if ($marketMethod === 'google_search') {
+            $ai[] = 'tra giá thị trường qua Google Search';
+        } elseif ($marketMethod !== null) {
+            $ai[] = 'ước tính giá thị trường';
+        }
+        if ($aiMessage) {
+            $ai[] = 'viết lời nhắn';
+        }
+        $parts = [];
+        if ($ai) {
+            $parts[] = 'Hệ thống AI Gemini (' . implode(', ', $ai) . ')';
+        }
+        $parts[] = $platformCount > 0
+            ? "{$platformCount} món tương tự trên SinhVienMarket"
+            : 'thuật toán so sánh giá của SinhVienMarket';
+        $names = [];
+        foreach ($webSources as $source) {
+            $name = trim((string)($source['title'] ?? ''));
+            if ($name !== '' && !in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+        }
+        if ($marketMethod !== null && $names) {
+            $parts[] = 'thông tin bên ngoài: ' . implode(', ', array_slice($names, 0, 4));
+        }
+        $head = $price !== null ? 'Định giá ' . self::vnd($price) . ' – ' : '';
+        return $head . 'Nguồn: ' . implode(' + ', $parts);
+    }
+
+    /**
+     * The web market price converted to the target's condition. Second-hand ranges found
+     * online are taken as "used"; a new-shop price is discounted to a resale price. A
+     * second-hand item is never valued above (almost) the price of a new one.
+     * @return array{low:float, fair:float, high:float, newPrice:?int, sourceCount:int, method:string}|null
+     */
+    private static function marketRange(array $market, string $condition): ?array
+    {
+        $money = fn ($v): ?int => is_numeric($v) && (int)$v > 0 ? (int)$v : null;
+        $usedLow = $money($market['usedLow'] ?? null);
+        $usedHigh = $money($market['usedHigh'] ?? null);
+        $new = $money($market['newPrice'] ?? null);
+        $factor = self::CONDITION_FACTOR[$condition] / self::CONDITION_FACTOR['used'];
+        if ($usedLow !== null && $usedHigh !== null) {
+            $low = min($usedLow, $usedHigh) * $factor;
+            $high = max($usedLow, $usedHigh) * $factor;
+            $fair = ($low + $high) / 2;
+        } elseif ($usedLow !== null || $usedHigh !== null) {
+            $fair = (int)($usedLow ?? $usedHigh) * $factor;
+            $low = $fair * 0.85;
+            $high = $fair * 1.15;
+        } elseif ($new !== null) {
+            $fair = $new * self::CONDITION_FACTOR[$condition] * self::RESALE_FACTOR;
+            $low = $fair * 0.85;
+            $high = $fair * 1.15;
+        } else {
+            return null;
+        }
+        if ($new !== null) {
+            $cap = $new * ($condition === 'new' ? 0.95 : 0.90);
+            [$low, $fair, $high] = [min($low, $cap), min($fair, $cap), min($high, $cap)];
+        }
+        return ['low' => $low, 'fair' => $fair, 'high' => $high, 'newPrice' => $new,
+            'sourceCount' => count(is_array($market['sources'] ?? null) ? $market['sources'] : []),
+            'method' => ($market['method'] ?? 'google_search') === 'google_search' ? 'google_search' : 'ai_estimate'];
+    }
+
+    private static function basis(int $count, int $sold, ?string $marketMethod, ?float $share): string
+    {
+        $where = $marketMethod === 'google_search' ? 'giá thị trường tra qua Google Search' : 'giá thị trường do AI Gemini ước tính';
+        if ($count > 0 && $marketMethod !== null) {
+            return sprintf('Kết hợp %d món tương tự trên sàn (%d đã bán, tỉ trọng %d%%) với %s (%d%%), quy đổi theo tình trạng.',
+                $count, $sold, (int)round(($share ?? 0) * 100), $where, (int)round((1 - ($share ?? 0)) * 100));
+        }
+        if ($marketMethod !== null) {
+            return "Chưa có món tương tự trên sàn; định giá theo {$where}, quy đổi theo tình trạng.";
+        }
+        if ($count > 0) {
+            return sprintf('Dựa trên %d món tương tự trên sàn (%d đã bán), quy đổi theo tình trạng.', $count, $sold);
+        }
+        return 'Chưa có món tương tự trên sàn; ước lượng từ giá người bán đưa ra.';
     }
 
     /** Ready-to-send message for the buyer, used when the language model is unavailable. */

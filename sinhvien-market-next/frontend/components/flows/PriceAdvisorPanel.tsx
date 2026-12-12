@@ -4,6 +4,7 @@ import { useState } from "react";
 import { BadgeCheck, LoaderCircle, MessageCircle, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { AuthUser } from "@/lib/api/types";
+import { PriceSourcesBlock } from "@/components/flows/PriceSources";
 import { getPriceAdvice, type PriceAdvice } from "@/lib/api/user-flows";
 
 const vnd = (value: number) =>
@@ -45,7 +46,7 @@ export function PriceAdvisorPanel({
     setLoading(true);
     setError("");
     try {
-      setAdvice(await getPriceAdvice(user, { productId }));
+      setAdvice(await getPriceAdvice(user, { productId, research: true }));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Không lấy được gợi ý giá.");
     } finally {
@@ -132,9 +133,9 @@ export function PriceAdvisorPanel({
       )}
 
       <p className="text-[11px] text-muted">
-        {advice.basis} ({CONFIDENCE[advice.confidence]}). Giá do hệ thống tính từ dữ liệu trên sàn
-        {advice.messageSource === "ai" ? "; lời nhắn do AI viết lại." : "."}
+        {advice.basis} ({CONFIDENCE[advice.confidence]}).
       </p>
+      <PriceSourcesBlock advice={advice} />
 
       {buyer && advice.suggestedOffer !== null && onUseOffer && (
         <Button

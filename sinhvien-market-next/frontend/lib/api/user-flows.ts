@@ -398,7 +398,8 @@ export async function createListing(
   return listing;
 }
 
-async function compressListingImage(file: File): Promise<string> {
+/** Downscaled JPEG data URL (≤ 1200 px): listing upload in mock mode and the price-suggestion image scan. */
+export async function compressListingImage(file: File): Promise<string> {
   if (!file.type.startsWith("image/")) {
     throw new ApiError("VALIDATION_ERROR", "Tệp tải lên phải là ảnh.", {
       status: 422,
@@ -594,16 +595,59 @@ export interface PriceAdvice {
   messageSource: "ai" | "template" | null;
   productId?: number;
   listPrice?: number;
+  /** Condition the prices were computed for (the more cautious of the seller's choice and the image scan). */
+  conditionUsed?: "new" | "like_new" | "used" | "worn";
+  sellerCondition?: string;
+  platformRange?: { low: number; fair: number; high: number; count: number } | null;
+  /** Web market price converted to the same condition. */
+  marketRange?: { low: number; fair: number; high: number; newPrice: number | null; method: PriceMarketMethod } | null;
+  weights?: { platform: number; market: number } | null;
+  imageScan?: PriceImageScan | null;
+  market?: PriceMarket | null;
+  /** Why parts were skipped (AI busy, quota), in Vietnamese. */
+  notes?: string[];
+  /** "Định giá … – Nguồn: Hệ thống AI Gemini (…) + N món tương tự trên SinhVienMarket + …" */
+  attribution?: string | null;
+}
+
+/** google_search = looked up on the web with sources; ai_estimate = Gemini's own estimate, no web pages. */
+export type PriceMarketMethod = "google_search" | "ai_estimate";
+
+export interface PriceImageScan {
+  item: string;
+  brand: string | null;
+  model: string | null;
+  condition: "new" | "like_new" | "used" | "worn";
+  defects: string[];
+  confidence: "high" | "medium" | "low";
+  summary: string;
+  /** False when the photo shows something other than the title (the scan is then not used for pricing). */
+  matchesTitle: boolean;
+  /** The scan lowered the seller's condition for pricing. */
+  adjusted: boolean;
+}
+
+export interface PriceMarket {
+  newPrice: number | null;
+  usedLow: number | null;
+  usedHigh: number | null;
+  note: string;
+  method: PriceMarketMethod;
+  sources: Array<{ title: string; url: string }>;
+  cached: boolean;
 }
 
 /** "Trợ lý trả giá AI": advice for a listing, or a selling price for a new listing. */
 export async function getPriceAdvice(
   user: AuthUser,
-  input: { productId: number } | { title: string; categoryId: number; condition: string },
+  input:
+    | { productId: number; research?: boolean }
+    | { title: string; categoryId: number; condition: string; imageDataUrl?: string; research?: boolean },
 ): Promise<PriceAdvice> {
   requireUser(user);
   if (!USE_MOCK) {
-    return apiRequest<PriceAdvice>("/marketplace/price-advice", { method: "POST", body: input });
+    // An image scan plus a market look-up can take ~30 s when Gemini is slow.
+    return apiRequest<PriceAdvice>("/marketplace/price-advice", { method: "POST", body: input, timeoutMs: 60_000 });
   }
   throw new ApiError("NOT_IMPLEMENTED", "Trợ lý trả giá cần backend PHP đã kết nối.", { status: 501 });
 }

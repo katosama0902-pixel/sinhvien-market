@@ -685,7 +685,8 @@ export async function updateTransactionStatus(
       !isSeller) ||
     (status === "cancelled" &&
       ["pending", "shipping"].includes(currentStatus) &&
-      isSeller);
+      isSeller) ||
+    (status === "cancelled" && currentStatus === "pending" && !isSeller);
   if (!validTransition) {
     throw new ApiError(
       "VALIDATION_ERROR",

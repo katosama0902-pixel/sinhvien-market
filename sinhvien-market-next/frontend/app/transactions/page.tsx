@@ -99,7 +99,11 @@ function TransactionsContent() {
     setNotice("");
     try {
       await updateTransactionStatus(user, transaction.id, status);
-      setNotice("Đã cập nhật trạng thái giao dịch.");
+      setNotice(
+        status === "cancelled"
+          ? "Đã hủy đơn hàng."
+          : "Đã cập nhật trạng thái giao dịch.",
+      );
       await refresh();
     } catch (cause) {
       setError(
@@ -343,19 +347,26 @@ function TransactionsContent() {
                               : "Tiếp tục thanh toán"}
                           </Link>
                         )}
-                    {seller &&
-                      transaction.paymentStatus !== "paid" &&
+                    {transaction.paymentStatus !== "paid" &&
                       !transaction.hasPaymentProof &&
-                      ["pending", "shipping"].includes(
-                        transaction.orderStatus,
-                      ) && (
+                      (seller
+                        ? ["pending", "shipping"].includes(transaction.orderStatus)
+                        : transaction.orderStatus === "pending") && (
                       <Button
                         type="button"
                         variant="ghost"
                         disabled={busy}
-                        onClick={() =>
-                          void changeStatus(transaction, "cancelled")
-                        }
+                        data-testid="cancel-order"
+                        onClick={() => {
+                          if (
+                            !seller &&
+                            !window.confirm(
+                              "Hủy đơn hàng này? Người bán sẽ nhận được thông báo.",
+                            )
+                          )
+                            return;
+                          void changeStatus(transaction, "cancelled");
+                        }}
                       >
                         <CircleX className="h-4 w-4" />
                         Hủy đơn

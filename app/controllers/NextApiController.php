@@ -166,7 +166,21 @@ class NextApiController extends ApiController
 
         $users = new User();
         $user = $users->findByEmail($email);
-        if (!$user || ($user['role'] ?? '') !== $role || !password_verify($password, $user['password'])) {
+        // BUG-03: KTX staff (dorm_manager / service_staff) are student accounts with extra roles.
+        // The admin portal is their workplace, so it accepts them as well as real admins; the
+        // student portal still accepts only students. Staff land in the KTX console, not /admin.
+        $staffRoles = [];
+        if ($user && ($user['role'] ?? '') === 'student') {
+            $staffRoles = array_values(array_intersect(
+                (new \App\Models\AccessControl())->rolesForUser((int)$user['id']),
+                ['dorm_manager', 'service_staff']
+            ));
+        }
+        $portalOk = $user && (
+            ($user['role'] ?? '') === $role
+            || ($role === 'admin' && $staffRoles !== [])
+        );
+        if (!$user || !$portalOk || !password_verify($password, $user['password'])) {
             $attempts->increment($pairKey);
             $attempts->increment($ipKey);
             $this->error('INVALID_CREDENTIALS', 'Email hoặc mật khẩu không chính xác.', 401);
@@ -228,7 +242,8 @@ class NextApiController extends ApiController
         $this->success([
             'status' => 'ok',
             'user' => $this->authDto($user),
-            'redirectTo' => $role === 'admin' ? '/admin' : '/products',
+            'redirectTo' => $role !== 'admin' ? '/products'
+                : (($user['role'] ?? '') === 'admin' ? '/admin' : '/admin/residence'),
             'message' => 'Đăng nhập thành công.',
             'csrfToken' => $csrf,
         ]);
@@ -304,7 +319,8 @@ class NextApiController extends ApiController
         $this->establishSession($user, $model);
         $this->success([
             'user' => $this->authDto($user),
-            'redirectTo' => $role === 'admin' ? '/admin' : '/products',
+            'redirectTo' => $role !== 'admin' ? '/products'
+                : (($user['role'] ?? '') === 'admin' ? '/admin' : '/admin/residence'),
             'message' => 'Xác minh thành công.',
             'csrfToken' => $this->csrfToken(),
         ]);
@@ -1037,7 +1053,12 @@ class NextApiController extends ApiController
             $sellerAllowed = ($status === 'shipping' && $current === 'pending')
                 || ($status === 'delivered' && $current === 'shipping')
                 || ($status === 'cancelled' && in_array($current, ['pending', 'shipping'], true));
-            $buyerAllowed = $isBuyer && $status === 'completed' && in_array($current, ['shipping', 'delivered'], true);
+            // BUG-09: the buyer may withdraw an order only while the seller has not confirmed it yet
+            // (still 'pending'); once it is shipping the seller has acted and must cancel it themselves.
+            $buyerAllowed = $isBuyer && (
+                ($status === 'completed' && in_array($current, ['shipping', 'delivered'], true))
+                || ($status === 'cancelled' && $current === 'pending')
+            );
             if (!(($isSeller && $sellerAllowed) || $buyerAllowed)) {
                 $db->rollBack();
                 $this->error('INVALID_TRANSITION', 'Không được phép chuyển giao dịch sang trạng thái này.', 409);
@@ -1062,7 +1083,17 @@ class NextApiController extends ApiController
             if ($db->inTransaction()) { $db->rollBack(); }
             throw $e;
         }
-        $this->success(['message' => 'Đã cập nhật trạng thái giao dịch.']);
+        if ($status === 'cancelled') {
+            $otherId = $isBuyer && !$isSeller ? (int)$tx['seller_id'] : (int)$tx['buyer_id'];
+            $title = (new Product())->findById((int)$tx['product_id'])['title'] ?? 'sản phẩm';
+            try {
+                (new Notification())->create($otherId, 'transaction', 'Đơn hàng đã bị hủy',
+                    ($isBuyer && !$isSeller ? 'Người mua' : 'Người bán') . ' đã hủy đơn hàng "' . $title . '".', '/transactions');
+            } catch (\Throwable $e) {
+                error_log('Cancel notification failed for transaction ' . $id . ': ' . $e->getMessage());
+            }
+        }
+        $this->success(['message' => $status === 'cancelled' ? 'Đã hủy đơn hàng.' : 'Đã cập nhật trạng thái giao dịch.']);
     }
 
     public function checkout(): void

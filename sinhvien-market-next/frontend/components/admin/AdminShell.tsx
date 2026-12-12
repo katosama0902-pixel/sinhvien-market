@@ -255,10 +255,10 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
         const isDormManagerRoute =
           pathname.startsWith("/admin/residence") ||
           pathname.startsWith("/admin/marketplace/matching");
-        if (
-          u.role !== "admin" &&
-          !(isDormManagerRoute && u.roles?.includes("dorm_manager"))
-        ) {
+        const isKtxStaff =
+          u.roles?.includes("dorm_manager") ||
+          u.roles?.includes("service_staff");
+        if (u.role !== "admin" && !(isDormManagerRoute && isKtxStaff)) {
           setAccessDenied(true);
           return;
         }

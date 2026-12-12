@@ -22,7 +22,7 @@ test("sinh viên gửi đăng ký lưu trú, admin duyệt và tạo hợp đồ
 
   await page.locator("button").filter({ hasText: "Nguyễn Minh Anh" }).first().click();
   await page.getByRole("button", { name: "Đăng xuất" }).click();
-  await expect(page).toHaveURL(/\/login-role$/);
+  await expect(page).toHaveURL(/\/login$/);
   await page.goto("/admin-login");
   await page.fill("#email", "admin@demo.vn");
   await page.fill("#password", "Admin1234");

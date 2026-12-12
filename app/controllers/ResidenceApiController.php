@@ -5,6 +5,7 @@ namespace App\Controllers;
 use App\Models\AccessControl;
 use App\Models\ResidenceApplication;
 use App\Models\ResidenceOperations;
+use App\Models\ResidenceStayConflict;
 use App\Models\StudentProfile;
 use App\Models\User;
 use App\Services\LocalDormRulesAssistant;
@@ -134,11 +135,8 @@ class ResidenceApiController extends ApiController
                 $roomType,
                 $note !== '' ? $note : null
             );
-        } catch (\DomainException $e) {
-            if ($e->getMessage() === 'APPLICATION_OVERLAP') {
-                $this->error('APPLICATION_OVERLAP', 'Đã có hồ sơ lưu trú đang hoạt động trong khoảng thời gian này.', 409);
-            }
-            throw $e;
+        } catch (ResidenceStayConflict $e) {
+            $this->error($e->getMessage(), $this->stayConflictMessage($e->detail), 409);
         }
 
         $this->created($this->applicationDto($application), 'Đã gửi hồ sơ đăng ký lưu trú.');
@@ -149,6 +147,44 @@ class ResidenceApiController extends ApiController
         $user = $this->requirePermission('residence.contract.read');
         $rows = (new ResidenceApplication())->listContractsForStudent((int)$user['id']);
         $this->success(array_map([$this, 'contractDto'], $rows));
+    }
+
+    /** Current stay + pending application, so the form can offer an extension. */
+    public function stayStatus(): void
+    {
+        $user = $this->requirePermission('residence.contract.read');
+        $this->success((new ResidenceApplication())->stayStatus((int)$user['id']));
+    }
+
+    /** Read-only contract for the student who signed it (never another student's). */
+    public function contractDetail(): void
+    {
+        $user = $this->requirePermission('residence.contract.read');
+        $id = (int)($_GET['id'] ?? 0);
+        $detail = $id > 0 ? (new ResidenceApplication())->contractDetailForStudent($id, (int)$user['id']) : null;
+        if ($detail === null) {
+            $this->notFound('Không tìm thấy hợp đồng lưu trú của bạn.');
+        }
+        $this->success($this->camelize($detail));
+    }
+
+    /** @param array<string, mixed> $d */
+    private function stayConflictMessage(array $d, bool $forStudent = true): string
+    {
+        $fmt = static fn(?string $date): string => $date ? date('d/m/Y', strtotime($date)) : '';
+        $range = $fmt($d['startDate'] ?? null) . ' – ' . $fmt($d['endDate'] ?? null);
+        if (($d['code'] ?? '') === 'PENDING_APPLICATION') {
+            return 'Bạn đang có hồ sơ ' . ($d['applicationNumber'] ?? '') . ' (' . $range
+                . ') chờ xét duyệt. Mỗi lần chỉ gửi một hồ sơ; vui lòng chờ kết quả trước khi đăng ký tiếp.';
+        }
+        $what = ($d['kind'] ?? '') === 'contract'
+            ? 'hợp đồng ' . ($d['contractNumber'] ?? '') . ' (' . $range . ')'
+            : 'hồ sơ ' . ($d['applicationNumber'] ?? '') . ' (' . $range . ') đang chờ duyệt';
+        $msg = ($forStudent ? 'Thời gian đăng ký trùng với ' : 'sinh viên đã có ') . $what . '.';
+        if (!empty($d['extensionFrom'])) {
+            $msg .= ' Muốn gia hạn, hãy chọn ngày bắt đầu từ ' . $fmt((string)$d['extensionFrom']) . ' trở đi.';
+        }
+        return $msg;
     }
 
     public function reviewApplications(): void
@@ -183,6 +219,8 @@ class ResidenceApiController extends ApiController
             );
         } catch (\OutOfBoundsException $e) {
             $this->notFound('Không tìm thấy hồ sơ lưu trú.');
+        } catch (ResidenceStayConflict $e) {
+            $this->error('STAY_OVERLAP', 'Không thể duyệt: ' . $this->stayConflictMessage($e->detail, false), 409);
         } catch (\DomainException $e) {
             $this->error('INVALID_STATE_TRANSITION', 'Hồ sơ này không còn ở trạng thái có thể xét duyệt.', 409);
         } catch (\InvalidArgumentException $e) {

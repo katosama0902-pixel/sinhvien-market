@@ -158,6 +158,21 @@ export async function submitResidenceApplication(
     );
   }
   const store = readStore();
+  const pendingOne = store.applications.find(
+    (application) =>
+      application.studentEmail === user.email &&
+      ["submitted", "under_review"].includes(application.status),
+  );
+  if (
+    pendingOne &&
+    !(pendingOne.startDate <= input.endDate && pendingOne.endDate >= input.startDate)
+  ) {
+    throw new ApiError(
+      "PENDING_APPLICATION",
+      `Bạn đang có hồ sơ ${pendingOne.applicationNumber} chờ xét duyệt. Mỗi lần chỉ gửi một hồ sơ.`,
+      { status: 409 },
+    );
+  }
   const overlaps = store.applications.some(
     (application) =>
       application.studentEmail === user.email &&
@@ -209,6 +224,138 @@ export async function getResidenceContracts(
       endDate: application.endDate,
       status: application.contractStatus ?? "pending_assignment",
     }));
+}
+
+export interface ResidenceStayStatus {
+  currentContract: {
+    id: number;
+    contractNumber: string;
+    startDate: string;
+    endDate: string;
+    status: "pending_assignment" | "active";
+  } | null;
+  pendingApplication: {
+    applicationNumber: string;
+    startDate: string;
+    endDate: string;
+    status: "submitted" | "under_review";
+  } | null;
+  /** First day an extension may start (day after the current stay ends). */
+  extensionFrom: string | null;
+}
+
+/** Current stay + pending application, so the form can offer a safe extension. */
+export async function getResidenceStayStatus(
+  user?: AuthUser,
+): Promise<ResidenceStayStatus> {
+  if (!USE_MOCK) return apiRequest<ResidenceStayStatus>("/residence/stay-status");
+  const mine = user
+    ? readStore().applications.filter((a) => a.studentEmail === user.email)
+    : [];
+  const granted = mine
+    .filter((a) => a.status === "approved")
+    .sort((a, b) => b.endDate.localeCompare(a.endDate))[0];
+  const pending = mine.find(
+    (a) => a.status === "submitted" || a.status === "under_review",
+  );
+  let extensionFrom: string | null = null;
+  if (granted) {
+    const d = new Date(`${granted.endDate}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 1);
+    extensionFrom = d.toISOString().slice(0, 10);
+  }
+  return {
+    currentContract: granted
+      ? {
+          id: granted.id,
+          contractNumber: granted.contractNumber ?? granted.applicationNumber,
+          startDate: granted.startDate,
+          endDate: granted.endDate,
+          status: "pending_assignment",
+        }
+      : null,
+    pendingApplication: pending
+      ? {
+          applicationNumber: pending.applicationNumber,
+          startDate: pending.startDate,
+          endDate: pending.endDate,
+          status: pending.status as "submitted" | "under_review",
+        }
+      : null,
+    extensionFrom,
+  };
+}
+
+export interface ResidenceContractDetail {
+  id: number;
+  contractNumber: string;
+  startDate: string;
+  endDate: string;
+  status: ResidenceContract["status"];
+  createdAt: string;
+  applicationNumber: string;
+  preferredRoomType: ResidenceApplication["preferredRoomType"];
+  applicationNote: string | null;
+  appliedAt: string;
+  reviewedAt: string | null;
+  decisionNote: string | null;
+  reviewerName: string | null;
+  studentName: string;
+  studentEmail: string;
+  studentPhone: string | null;
+  studentNumber: string | null;
+  university: string | null;
+  allocations: Array<{
+    startDate: string;
+    endDate: string;
+    status: "active" | "transferred" | "completed" | "cancelled";
+    buildingCode: string;
+    buildingName: string;
+    buildingAddress: string | null;
+    floorNumber: number;
+    roomNumber: string;
+    roomType: string;
+    bedNumber: string;
+  }>;
+  invoices: Array<{
+    invoiceNumber: string;
+    description: string;
+    issuedAt: string;
+    dueDate: string;
+    totalAmount: string | number;
+    status: "open" | "partial" | "paid" | "void";
+  }>;
+}
+
+/** Read-only contract for the student who signed it. */
+export async function getResidenceContractDetail(
+  id: number,
+  user?: AuthUser,
+): Promise<ResidenceContractDetail> {
+  if (!USE_MOCK) {
+    return apiRequest<ResidenceContractDetail>(`/residence/contracts/${id}`);
+  }
+  const contract = (await getResidenceContracts(user)).find((c) => c.id === id);
+  if (!contract) {
+    throw new ApiError("NOT_FOUND", "Không tìm thấy hợp đồng lưu trú của bạn.", {
+      status: 404,
+    });
+  }
+  return {
+    ...contract,
+    createdAt: contract.startDate,
+    preferredRoomType: "any",
+    applicationNote: null,
+    appliedAt: contract.startDate,
+    reviewedAt: null,
+    decisionNote: null,
+    reviewerName: null,
+    studentEmail: user?.email ?? "",
+    studentPhone: null,
+    university: null,
+    allocations: [],
+    invoices: [],
+  };
 }
 
 export async function getAdminResidenceApplications(): Promise<

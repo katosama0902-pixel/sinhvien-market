@@ -295,7 +295,7 @@ function ProfileContent() {
           Hồ sơ cá nhân chỉ hiển thị với tài khoản đang đăng nhập.
         </p>
         <Link
-          href="/login-role"
+          href="/login"
           className="mt-6 inline-flex rounded-xl bg-primary px-5 py-3 text-sm font-bold text-white"
         >
           Đến cổng đăng nhập

@@ -268,7 +268,7 @@ function HomeContent() {
                 ) : (
                   <>
                     <Link
-                      href="/login-role"
+                      href="/login"
                       className="inline-flex items-center gap-2 rounded-xl border-2 border-blue-200 bg-white px-6 py-3.5 text-base font-bold text-slate-700 shadow-xs transition hover:-translate-y-0.5 hover:border-blue-400 hover:text-blue-700 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     >
                       <LogIn className="h-5 w-5" />
@@ -702,7 +702,7 @@ function HomeContent() {
                 Tạo tài khoản ngay
               </Link>
               <Link
-                href="/login-role"
+                href="/login"
                 className="inline-flex items-center gap-2 rounded-2xl border-2 border-white/35 bg-white/10 px-7 py-3.5 text-sm font-bold text-white backdrop-blur-md transition hover:-translate-y-0.5 hover:bg-white/20"
               >
                 <LogIn className="h-4 w-4" />

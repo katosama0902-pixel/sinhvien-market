@@ -48,6 +48,7 @@ import { cn } from "@/lib/cn";
 import { USE_MOCK } from "@/lib/config";
 import { clearFlash, setFlash } from "@/lib/flash";
 import { UserAvatar } from "@/components/ui/UserAvatar";
+import { adminEntryPath } from "@/lib/admin-entry";
 
 export type ToastVariant = "success" | "error" | "warning" | "info";
 
@@ -250,7 +251,7 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
       .then((u) => {
         if (!alive) return;
         if (!u) {
-          router.replace("/admin-login");
+          router.replace(adminEntryPath());
           return;
         }
         const isDormManagerRoute =
@@ -266,7 +267,7 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
         setUser(u);
       })
       .catch(() => {
-        if (alive) router.replace("/admin-login");
+        if (alive) router.replace(adminEntryPath());
       });
     return () => {
       alive = false;
@@ -287,7 +288,7 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
     try {
       await logout();
       setFlash({ variant: "success", message: "Đã đăng xuất khỏi trang quản trị." });
-      router.push("/admin-login");
+      router.push(adminEntryPath());
     } catch {
       showToast("Chưa thể đăng xuất. Vui lòng thử lại.", "error");
     } finally {
@@ -322,9 +323,30 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
     );
   }
 
+  // KTX staff (dorm manager / service staff) signed in through the admin portal get
+  // their own console: KTX menu only, KTX branding, home = KTX dashboard.
+  const ktxConsole = user.role !== "admin";
+  const navGroups = ktxConsole
+    ? NAV_GROUPS.filter((group) => group.section === "Ký túc xá")
+    : NAV_GROUPS;
+  const homeHref = ktxConsole ? "/admin/residence/dashboard" : "/admin";
+  const brandTitle = ktxConsole ? (
+    <>
+      Ban quản lý<span className="text-emerald-300"> KTX</span>
+    </>
+  ) : (
+    <>
+      Admin<span className="text-sky-300">Panel</span>
+    </>
+  );
+  const brandSub = ktxConsole ? "Cổng cán bộ ký túc xá" : "SinhVienMarket";
+  const sidebarBg = ktxConsole
+    ? "linear-gradient(180deg, #065f46 0%, #0f172a 100%)"
+    : "linear-gradient(180deg, #1e3a8a 0%, #0f172a 100%)";
+
   const renderSidebarNav = (isMobile = false) => (
     <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 py-3">
-      {NAV_GROUPS.map((group) => (
+      {navGroups.map((group) => (
         <div key={group.section}>
           <div className="px-3 pt-3 pb-1 text-[11px] font-bold tracking-widest text-white/35 uppercase">
             {group.section}
@@ -367,14 +389,15 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
       <div className="flex min-h-screen bg-bg text-fg">
         <aside
           className="fixed top-0 bottom-0 left-0 z-40 hidden w-64 flex-col overflow-x-hidden overflow-y-auto lg:flex"
+          data-console={ktxConsole ? "ktx" : "admin"}
           style={{
-            background: "linear-gradient(180deg, #1e3a8a 0%, #0f172a 100%)",
+            background: sidebarBg,
             borderRight: "1px solid rgba(255,255,255,0.08)",
             boxShadow: "4px 0 24px rgba(15,23,42,0.18)",
           }}
         >
           <Link
-            href="/admin"
+            href={homeHref}
             className="flex shrink-0 items-center gap-3 border-b border-white/[0.08] px-5 py-5 no-underline"
           >
             <div
@@ -383,11 +406,11 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
             <div>
-              <div className="text-base font-black text-white">
-                Admin<span className="text-sky-300">Panel</span>
+              <div className="text-base font-black text-white" data-testid="admin-brand">
+                {brandTitle}
               </div>
               <div className="text-[11px] font-bold tracking-wider text-blue-200/50 uppercase">
-                SinhVienMarket
+                {brandSub}
               </div>
             </div>
           </Link>
@@ -410,7 +433,7 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
               className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-white/45 no-underline transition-all hover:bg-white/[0.07] hover:text-white/85"
             >
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              Xem trang web
+              {ktxConsole ? "Về trang sinh viên" : "Xem trang web"}
             </Link>
           </div>
         </aside>
@@ -428,12 +451,12 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
             sidebarOpen ? "translate-x-0" : "-translate-x-full",
           )}
           style={{
-            background: "linear-gradient(180deg, #1e3a8a 0%, #0f172a 100%)",
+            background: sidebarBg,
           }}
         >
           <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-4">
             <Link
-              href="/admin"
+              href={homeHref}
               onClick={() => setSidebarOpen(false)}
               className="flex items-center gap-3 no-underline"
             >
@@ -442,9 +465,7 @@ export function AdminShell({ title, children, onResetMock }: AdminShellProps) {
               >
                 <ShieldCheck className="h-4 w-4" aria-hidden="true" />
               </div>
-              <div className="text-sm font-black text-white">
-                Admin<span className="text-sky-300">Panel</span>
-              </div>
+              <div className="text-sm font-black text-white">{brandTitle}</div>
             </Link>
             <button
               type="button"

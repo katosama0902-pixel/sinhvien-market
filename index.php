@@ -274,6 +274,8 @@ $router->put('api/student/profile', 'ResidenceApi', 'updateStudentProfile');
 $router->get('api/residence/applications', 'ResidenceApi', 'applications');
 $router->post('api/residence/applications', 'ResidenceApi', 'submitApplication');
 $router->get('api/residence/contracts', 'ResidenceApi', 'contracts');
+$router->get('api/residence/contracts/{id}', 'ResidenceApi', 'contractDetail');
+$router->get('api/residence/stay-status', 'ResidenceApi', 'stayStatus');
 $router->get('api/admin/residence/applications', 'ResidenceApi', 'reviewApplications');
 $router->post('api/admin/residence/applications/{id}/review', 'ResidenceApi', 'reviewApplication');
 $router->get('api/admin/residence/contracts', 'ResidenceApi', 'residenceContractsForManagers');

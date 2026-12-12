@@ -306,7 +306,9 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
   // ------------------------------------------------------------ 6. Dò lỗi mọi trang theo vai trò
   group = "UI-6. Dò lỗi toàn bộ trang (4 vai trò)";
   console.log("\n=== " + group + " ===");
-  const PUBLIC = ["/", "/login-role", "/login", "/admin-login", "/register", "/forgot-password", "/products", "/leaderboard", `/products/${foreign.id}`];
+  // Passed without the leading "/" (Git Bash would turn "/x" into a Windows path).
+  const ADMIN_ENTRY = "/" + (process.env.QA_ADMIN_LOGIN_PATH || "admin-login").replace(/^\/+/, "");
+  const PUBLIC = ["/", "/login", ADMIN_ENTRY, "/register", "/forgot-password", "/products", "/leaderboard", `/products/${foreign.id}`];
   const STUDENT = ["/dashboard", "/profile", "/products", "/products/create", "/my-listings", "/wishlist", "/notifications", "/chat", "/transactions", "/rewards", `/users/${meId}`,
     "/requests", "/residence", "/residence/announcements", "/residence/assistant", "/residence/finance", "/residence/services", "/rentals", "/marketplace/matching"];
   const MANAGER_R = ["/admin/residence", "/admin/residence/dashboard", "/admin/residence/finance", "/admin/residence/operations", "/residence/services"];
@@ -590,6 +592,45 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
   });
 
 
+  // ------------------------------------------------------------ W12. Đăng nhập: bỏ trang chọn cổng, cổng admin kín
+  group = "UI-W12. Đăng nhập mặc định sinh viên, cổng admin qua đường dẫn kín";
+  console.log("\n=== " + group + " ===");
+  {
+    const gctx = await browser.newContext({ viewport: { width: 1366, height: 860 } });
+    const gp = await gctx.newPage();
+    await step("/login-role cũ tự chuyển sang /login (sinh viên)", async () => {
+      await gp.goto(BASE + "/login-role", { waitUntil: "networkidle" });
+      if (new URL(gp.url()).pathname !== "/login") throw new Error(gp.url());
+      return gp.url().replace(BASE, "");
+    });
+    await step("Trang chủ & trang đăng nhập không còn link tới cổng admin", async () => {
+      const found = [];
+      for (const u of ["/", "/login", "/products"]) {
+        await gp.goto(BASE + u, { waitUntil: "networkidle" });
+        const hrefs = await gp.locator("a").evaluateAll((as) => as.map((a) => a.getAttribute("href") || ""));
+        found.push(...hrefs.filter((h) => /admin-login|login-role|\/noi-bo/.test(h)));
+        const txt = await gp.locator("body").innerText();
+        if (/Cổng Quản trị viên|Chọn cổng đăng nhập/.test(txt)) found.push(u + ": còn chữ cổng admin");
+      }
+      if (found.length) throw new Error(found.join(", "));
+      return "không lộ đường dẫn";
+    });
+    if (process.env.QA_ADMIN_LOGIN_PATH) {
+      await step("/admin-login trả 404, đường dẫn kín mở form quản trị", async () => {
+        const r = await gp.goto(BASE + "/admin-login");
+        if (r.status() !== 404) throw new Error("/admin-login -> " + r.status());
+        const r2 = await gp.goto(BASE + ADMIN_ENTRY, { waitUntil: "networkidle" });
+        if (r2.status() !== 200) throw new Error("secret -> " + r2.status());
+        await gp.locator("#email").fill(ADMIN);
+        await gp.locator("#password").fill(PW);
+        await gp.locator("button[type=submit]").first().click();
+        await gp.waitForURL((u) => u.pathname.startsWith("/admin"), { timeout: 20000 });
+        return "đăng nhập admin qua đường dẫn kín → " + gp.url().replace(BASE, "");
+      });
+    }
+    await gctx.close();
+  }
+
   // ------------------------------------------------------------ W12. Họp GVHD: avatar, menu, hủy đơn, Gần tôi
   group = "UI-W12. Avatar thống nhất, menu cá nhân, hủy đơn, Gần tôi";
   console.log("\n=== " + group + " ===");
@@ -650,6 +691,57 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     if (/^0 sản phẩm/.test(after)) throw new Error(after);
     return `${before} → ${after}${warn ? " (cảnh báo chưa ở KTX)" : ""}`;
   });
+
+  // ------------------------------------------------------------ W12. Giao diện KTX riêng, hợp đồng chỉ xem, console cán bộ
+  group = "UI-W12. Giao diện KTX riêng, hợp đồng chỉ xem, cổng cán bộ KTX";
+  console.log("\n=== " + group + " ===");
+  {
+    const rctx = await browser.newContext({ viewport: { width: 1366, height: 860 } });
+    await apiLogin(rctx, "lehoangnam@hutech.example.edu");
+    const rp = await rctx.newPage();
+    await step("Trang KTX dùng giao diện riêng (thương hiệu KTX, không có ô tìm chợ/Đăng bán)", async () => {
+      await rp.goto(BASE + "/residence", { waitUntil: "networkidle" });
+      const shell = await rp.locator("nav[data-shell]").first().getAttribute("data-shell");
+      const brand = await rp.getByTestId("ktx-brand").count();
+      const sell = await rp.getByRole("link", { name: "Đăng sản phẩm" }).count();
+      await shot(rp, "w12-ktx-giao-dien-rieng");
+      if (shell !== "ktx" || !brand || sell) throw new Error(`shell=${shell} brand=${brand} đăng bán=${sell}`);
+      return "data-shell=ktx";
+    });
+    await step("Người ký xem hợp đồng & thông tin lưu trú (chỉ xem)", async () => {
+      await rp.goto(BASE + "/residence", { waitUntil: "networkidle" });
+      await rp.getByTestId("view-contract").first().click();
+      await rp.getByTestId("contract-detail").waitFor({ timeout: 15000 });
+      const inputs = await rp.locator("[data-testid=contract-detail] input, [data-testid=contract-detail] textarea, [data-testid=contract-detail] select").count();
+      const ro = await rp.getByTestId("contract-readonly").innerText();
+      const rooms = await rp.getByTestId("contract-allocations").innerText().catch(() => "");
+      await shot(rp, "w12-hop-dong-chi-xem");
+      if (inputs) throw new Error(`có ${inputs} ô nhập trên trang hợp đồng`);
+      return `${ro} · ${rooms.split("\n")[0]}`;
+    });
+    await step("Có hợp đồng đang ở → form hiện nút Gia hạn đúng ngày", async () => {
+      await rp.goto(BASE + "/residence", { waitUntil: "networkidle" });
+      const banner = await rp.getByTestId("stay-current").innerText();
+      await rp.getByTestId("stay-extend").click();
+      const start = await rp.getByLabel("Ngày bắt đầu").inputValue();
+      if (!start) throw new Error("không điền ngày bắt đầu");
+      return `${banner.slice(0, 90)}… → bắt đầu ${start}`;
+    });
+    await rctx.close();
+    const mctx = await browser.newContext({ viewport: { width: 1366, height: 860 } });
+    await apiLogin(mctx, MANAGER, "admin");
+    const mp = await mctx.newPage();
+    await step("Cán bộ KTX vào cổng quản trị thấy bảng 'Ban quản lý KTX' (chỉ mục KTX)", async () => {
+      await mp.goto(BASE + "/admin/residence", { waitUntil: "networkidle" });
+      const consoleKind = await mp.locator("aside[data-console]").first().getAttribute("data-console");
+      const brand = await mp.getByTestId("admin-brand").first().innerText();
+      const adminOnly = await mp.locator("aside").first().getByRole("link", { name: /Người dùng|Danh mục|Quản lý Banner/ }).count();
+      await shot(mp, "w12-console-can-bo-ktx");
+      if (consoleKind !== "ktx" || adminOnly) throw new Error(`console=${consoleKind} mục admin=${adminOnly}`);
+      return brand.replace(/\s+/g, " ");
+    });
+    await mctx.close();
+  }
 
   record(spIssues.length + bpIssues.length === 0, "Không có lỗi JS/API 5xx trong các luồng thao tác", [...spIssues, ...bpIssues].slice(0, 4).join(" | "));
   fs.writeFileSync(path.join(OUT, "ui_results.json"), JSON.stringify({ results, crawl }, null, 1));

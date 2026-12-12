@@ -10,7 +10,7 @@ export interface LogoProps {
   onDark?: boolean;
 }
 
-export function Logo({ href = "/login-role", className, onDark }: LogoProps) {
+export function Logo({ href = "/", className, onDark }: LogoProps) {
   const content = (
     <>
       <span

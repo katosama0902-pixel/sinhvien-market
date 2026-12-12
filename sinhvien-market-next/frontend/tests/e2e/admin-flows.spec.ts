@@ -17,7 +17,9 @@ test("Admin Luồng 1: bảo vệ route /admin và đăng nhập vào Dashboard"
   page,
 }) => {
   await page.goto("/admin");
-  await expect(page).toHaveURL(/\/admin-login$/);
+  // Not signed in: sent to the student login (the admin login path is private).
+  await expect(page).toHaveURL(/\/login$/);
+  await page.goto("/admin-login");
 
   await page.fill("#email", "admin@sinhvienmarket.edu.vn");
   await page.fill("#password", "Admin123");

@@ -45,7 +45,7 @@ export default function AccountLockedPage() {
         if (cancelled) return;
         if (err instanceof ApiError) {
           if (err.code === "NOT_AUTHENTICATED") {
-            router.replace("/login-role");
+            router.replace("/login");
             return;
           }
           if (err.code === "NOT_LOCKED") {
@@ -53,7 +53,7 @@ export default function AccountLockedPage() {
             return;
           }
         }
-        router.replace("/login-role");
+        router.replace("/login");
       });
     return () => {
       cancelled = true;
@@ -66,7 +66,7 @@ export default function AccountLockedPage() {
     try {
       await logout();
     } finally {
-      router.push("/login-role");
+      router.push("/login");
     }
   };
 

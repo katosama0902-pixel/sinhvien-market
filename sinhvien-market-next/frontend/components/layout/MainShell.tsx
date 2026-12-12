@@ -13,6 +13,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Bell,
+  Building2,
   Camera,
   ChevronDown,
   Gift,
@@ -181,7 +182,7 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
       await logout();
       setUser(null);
       setFlash({ variant: "success", message: "Đã đăng xuất thành công." });
-      router.push("/login-role");
+      router.push("/login");
     } catch {
       setFlash({ variant: "danger", message: "Chưa thể đăng xuất. Vui lòng thử lại." });
     } finally {
@@ -206,29 +207,6 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
 
     if (!activeUser) {
       router.push(href);
-      return;
-    }
-
-    if (href === "/admin-login") {
-      if (activeUser.role === "admin") {
-        setPortalNotice({
-          href: "/admin",
-          title: "Bạn đã đăng nhập với tài khoản Quản trị viên",
-          description:
-            "Phiên quản trị của bạn đang hoạt động. Bạn có thể vào thẳng trang quản trị mà không cần đăng nhập lại.",
-          confirmLabel: "Vào trang quản trị",
-          intent: "open-admin",
-        });
-      } else {
-        setPortalNotice({
-          href,
-          title: "Không thể truy cập cổng quản trị",
-          description:
-            "Cổng này chỉ dành cho tài khoản Quản trị viên được cấp quyền. Tài khoản Sinh viên hiện tại không thể truy cập hoặc thực hiện thao tác quản trị.",
-          confirmLabel: "Đã hiểu",
-          intent: "close",
-        });
-      }
       return;
     }
 
@@ -279,26 +257,58 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
   };
 
   const isAdmin = user?.role === "admin";
+  // KTX residence services get their own look: KTX brand, no marketplace search,
+  // Giveaway or "Đăng bán"; one button leads back to the marketplace.
+  const ktxMode =
+    pathname.startsWith("/residence") || pathname.startsWith("/rentals");
 
   return (
     <MainShellContext.Provider
       value={{ user, loadingUser, refreshUser: loadUser }}
     >
       <div className="flex min-h-screen flex-col overflow-x-clip bg-bg text-fg">
-        <nav className="sticky top-0 z-50 border-b border-blue-100 bg-white/95 text-slate-800 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 dark:text-white">
+        <nav
+          data-shell={ktxMode ? "ktx" : "market"}
+          className={cn(
+            "sticky top-0 z-50 border-b bg-white/95 text-slate-800 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 dark:text-white",
+            ktxMode
+              ? "border-t-4 border-emerald-200 border-t-emerald-500"
+              : "border-blue-100",
+          )}
+        >
           <div className="mx-auto max-w-7xl px-4">
             <div className="flex h-16 items-center justify-between gap-2.5">
-              <Link
-                href="/"
-                className="flex shrink-0 items-center gap-2 text-slate-900 no-underline dark:text-white"
-              >
-                <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-linear-to-br from-blue-600 to-sky-500 text-white shadow-[0_4px_12px_rgba(37,99,235,0.3)]">
-                  <ShoppingBag className="h-5 w-5" />
-                </div>
-                <span className="text-lg font-black tracking-tight whitespace-nowrap sm:text-xl">
-                  SinhVien<span className="text-blue-600 dark:text-sky-400">Market</span>
-                </span>
-              </Link>
+              {ktxMode ? (
+                <Link
+                  href="/residence"
+                  data-testid="ktx-brand"
+                  className="flex shrink-0 items-center gap-2 text-slate-900 no-underline dark:text-white"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-linear-to-br from-emerald-600 to-teal-500 text-white shadow-[0_4px_12px_rgba(5,150,105,0.3)]">
+                    <Building2 className="h-5 w-5" />
+                  </div>
+                  <span className="leading-tight">
+                    <span className="block text-lg font-black tracking-tight whitespace-nowrap">
+                      KTX<span className="text-emerald-600 dark:text-emerald-400"> Nội trú</span>
+                    </span>
+                    <span className="block text-[10px] font-bold tracking-wider text-muted uppercase">
+                      Dịch vụ lưu trú sinh viên
+                    </span>
+                  </span>
+                </Link>
+              ) : (
+                <Link
+                  href="/"
+                  className="flex shrink-0 items-center gap-2 text-slate-900 no-underline dark:text-white"
+                >
+                  <div className="flex h-9 w-9 items-center justify-center rounded-[10px] bg-linear-to-br from-blue-600 to-sky-500 text-white shadow-[0_4px_12px_rgba(37,99,235,0.3)]">
+                    <ShoppingBag className="h-5 w-5" />
+                  </div>
+                  <span className="text-lg font-black tracking-tight whitespace-nowrap sm:text-xl">
+                    SinhVien<span className="text-blue-600 dark:text-sky-400">Market</span>
+                  </span>
+                </Link>
+              )}
 
               <input
                 ref={navImageInputRef}
@@ -309,6 +319,7 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                 aria-label="Tải ảnh tìm kiếm AI"
               />
 
+              {!ktxMode && (
               <form
                 onSubmit={handleSearchSubmit}
                 className="hidden w-64 shrink-0 xl:flex 2xl:w-80"
@@ -340,8 +351,20 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                   </button>
                 </div>
               </form>
+              )}
 
               <div className="hidden items-center gap-0.5 xl:flex 2xl:gap-1">
+                {ktxMode ? (
+                  <Link
+                    href="/products"
+                    data-testid="ktx-back-market"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-emerald-200 px-3 py-1.5 text-[13px] font-bold whitespace-nowrap text-emerald-700 transition hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-300 dark:hover:bg-slate-800"
+                  >
+                    <ShoppingBag className="h-3.5 w-3.5 shrink-0" />
+                    Chợ SinhVienMarket
+                  </Link>
+                ) : (
+                  <>
                 <Link
                   href="/"
                   className={cn(
@@ -463,6 +486,8 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                   <Gift className="h-3.5 w-3.5 shrink-0 2xl:h-4 2xl:w-4" />
                   Giveaway
                 </Link>
+                  </>
+                )}
 
                 {user ? (
                   <>
@@ -474,7 +499,7 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                         <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-blue-600 dark:text-sky-300" />
                         Admin Panel
                       </Link>
-                    ) : (
+                    ) : ktxMode ? null : (
                       <Link
                         href="/products/create"
                         aria-label="Đăng sản phẩm"
@@ -647,7 +672,7 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                     <ThemeToggle />
 
                     <Link
-                      href="/login-role"
+                      href="/login"
                       className="inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold whitespace-nowrap text-slate-700 transition hover:bg-blue-50 hover:text-blue-600 dark:text-slate-200 dark:hover:bg-slate-800"
                     >
                       <LogIn className="h-4 w-4 shrink-0" />
@@ -790,12 +815,12 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                   ) : (
                     <>
                       <Link
-                        href="/login-role"
+                        href="/login"
                         onClick={() => setMobileOpen(false)}
                         className="flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-blue-50 dark:text-slate-200 dark:hover:bg-slate-800"
                       >
                         <LogIn className="h-4 w-4" />
-                        Đăng nhập (Sinh viên / Admin)
+                        Đăng nhập
                       </Link>
                       <Link
                         href="/register"
@@ -887,18 +912,6 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                 <ul className="space-y-2 text-sm">
                   <li>
                     <Link
-                      href="/login-role"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        void handleQuickAccessClick({ href: "/login-role" });
-                      }}
-                      className="text-slate-600 transition hover:text-blue-600 dark:text-slate-400 dark:hover:text-white"
-                    >
-                      Chọn cổng đăng nhập (Sinh viên / Quản trị)
-                    </Link>
-                  </li>
-                  <li>
-                    <Link
                       href="/login"
                       onClick={(event) => {
                         event.preventDefault();
@@ -906,19 +919,15 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                       }}
                       className="text-slate-600 transition hover:text-blue-600 dark:text-slate-400 dark:hover:text-white"
                     >
-                      Đăng nhập Sinh viên
+                      Đăng nhập
                     </Link>
                   </li>
                   <li>
                     <Link
-                      href="/admin-login"
-                      onClick={(event) => {
-                        event.preventDefault();
-                        void handleQuickAccessClick({ href: "/admin-login" });
-                      }}
-                      className="font-bold text-blue-600 transition hover:text-blue-700 dark:text-sky-400"
+                      href="/register"
+                      className="text-slate-600 transition hover:text-blue-600 dark:text-slate-400 dark:hover:text-white"
                     >
-                      🛡️ Cổng Quản trị viên (Admin Panel)
+                      Đăng ký tài khoản
                     </Link>
                   </li>
                 </ul>

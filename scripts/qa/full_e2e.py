@@ -568,6 +568,31 @@ check("Hồ sơ lưu trú", resident.call("GET", "/api/residence/applications"),
 ct = check("Hợp đồng lưu trú", resident.call("GET", "/api/residence/contracts"), 200) or []
 record(any(c.get("status") == "active" for c in ct), "Có hợp đồng đang hiệu lực", ",".join(str(c.get("status")) for c in ct))
 check("Lịch sử chỗ ở", resident.call("GET", "/api/residence/accommodation/history"), 200)
+# W12: người ký xem hợp đồng (chỉ xem) + chặn đăng ký chồng thời gian, vẫn cho gia hạn
+act = next((c for c in ct if c.get("status") == "active"), None)
+if act:
+    cd = check("Xem chi tiết hợp đồng của mình", resident.call("GET", f"/api/residence/contracts/{act['id']}"), 200) or {}
+    record(cd.get("contractNumber") == act.get("contractNumber") and isinstance(cd.get("allocations"), list),
+           "Chi tiết hợp đồng có số HĐ + phòng/giường", f"{cd.get('contractNumber')} · {len(cd.get('allocations') or [])} lượt xếp giường")
+    other_ct = items(check("(QL) danh sách hợp đồng", mgr.call("GET", "/api/admin/residence/contracts"), 200))
+    foreign_ct = next((c for c in other_ct if c.get("id") != act["id"] and c.get("contractNumber") != act.get("contractNumber")), None)
+    if foreign_ct:
+        check("Không xem được hợp đồng của sinh viên khác", resident.call("GET", f"/api/residence/contracts/{foreign_ct['id']}"), 404)
+    ss = check("Trạng thái lưu trú (gợi ý gia hạn)", resident.call("GET", "/api/residence/stay-status"), 200) or {}
+    ext = ss.get("extensionFrom")
+    record(bool(ext) and ext > act["endDate"], "Ngày gia hạn = ngày sau khi hết hợp đồng", f"HĐ tới {act['endDate']} → gia hạn từ {ext}")
+    check("Đăng ký chồng lên thời gian đang ở -> 409", resident.call("POST", "/api/residence/applications",
+          {"startDate": act["endDate"], "endDate": ext[:4] + "-12-31" if ext else "2030-12-31", "preferredRoomType": "any"}), 409, "APPLICATION_OVERLAP")
+    if not ss.get("pendingApplication") and ext:
+        y, m, d = (int(x) for x in ext.split("-"))
+        ext_end = f"{y + 1}-{m:02d}-{min(d, 28):02d}"
+        ea = check("Gia hạn từ ngày kế tiếp được nhận", resident.call("POST", "/api/residence/applications",
+                   {"startDate": ext, "endDate": ext_end, "preferredRoomType": "any", "note": "Gia hạn"}), 201) or {}
+        check("Đang có hồ sơ chờ duyệt thì không gửi thêm -> 409", resident.call("POST", "/api/residence/applications",
+              {"startDate": f"{y + 2}-01-01", "endDate": f"{y + 2}-06-30", "preferredRoomType": "any"}), 409, "PENDING_APPLICATION")
+        if ea.get("id"):
+            sql(f"DELETE FROM residence_application_events WHERE application_id = {int(ea['id'])}")
+            sql(f"DELETE FROM residence_applications WHERE id = {int(ea['id'])}")
 inv = check("Hóa đơn của tôi", resident.call("GET", "/api/residence/invoices"), 200) or []
 record(len(inv) >= 1, "Có hóa đơn tháng 11 (seed W10)", f"{len(inv)} hóa đơn")
 open_inv = next((i for i in inv if i.get("status") in ("open", "partial") and (i.get("balance") or i.get("outstanding") or 0) > 0), None)

@@ -126,11 +126,11 @@ export default function LoginPage() {
           </p>
           <div>
             <Link
-              href="/login-role"
+              href="/"
               className="inline-flex items-center gap-1 text-xs font-medium text-muted transition-colors hover:text-fg"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-              Quay lại cổng chính
+              Về trang chủ
             </Link>
           </div>
         </div>

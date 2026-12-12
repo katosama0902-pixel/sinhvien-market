@@ -55,7 +55,7 @@ export function FlowFrame({
             Tính năng này dành cho tài khoản sinh viên trên hệ thống SinhVienMarket.
           </p>
           <Link
-            href="/login-role"
+            href="/login"
             className="mt-6 inline-flex rounded-xl bg-primary px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-primary-dark"
           >
             Đến cổng đăng nhập

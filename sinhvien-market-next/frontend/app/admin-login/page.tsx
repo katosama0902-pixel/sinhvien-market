@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -23,11 +23,16 @@ import { isApiError } from "@/lib/api/types";
 import { clearFlash, setFlash } from "@/lib/flash";
 import { applyApiFieldErrors } from "@/lib/forms";
 import { useGuestRedirect } from "@/lib/use-guest-redirect";
+import { rememberAdminEntry } from "@/lib/admin-entry";
 import { loginSchema, type LoginInput } from "@/lib/validation/auth";
 
 export default function AdminLoginPage() {
   useGuestRedirect();
   const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => {
+    rememberAdminEntry(pathname);
+  }, [pathname]);
 
   const [rateLimitError, setRateLimitError] = useState<string | null>(null);
   const [generalError, setGeneralError] = useState<string | null>(null);
@@ -191,11 +196,11 @@ export default function AdminLoginPage() {
 
         <div className="mt-5 text-center">
           <Link
-            href="/login-role"
+            href="/"
             className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 transition-colors hover:text-blue-600 dark:text-slate-400 dark:hover:text-sky-400"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Quay lại cổng chính
+            Về trang chủ
           </Link>
         </div>
       </main>

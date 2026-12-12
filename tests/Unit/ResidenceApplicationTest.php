@@ -152,6 +152,59 @@ class ResidenceApplicationTest extends TestCase
         $model->review((int)$application['id'], $this->managerId, 'approve', 'Changed decision');
     }
 
+    public function test_extension_must_start_after_current_stay_and_one_pending_at_a_time(): void
+    {
+        $model = new ResidenceApplication();
+        $first = $model->submit($this->studentId, '2030-08-01', '2031-07-31', 'any', null);
+        $model->review((int)$first['id'], $this->managerId, 'approve', null);
+
+        // Overlapping the granted stay: refused, and told from when to extend.
+        try {
+            $model->submit($this->studentId, '2031-07-01', '2031-12-31', 'any', null);
+            self::fail('A stay overlapping the current contract must be rejected.');
+        } catch (\App\Models\ResidenceStayConflict $e) {
+            self::assertSame('APPLICATION_OVERLAP', $e->getMessage());
+            self::assertSame('contract', $e->detail['kind']);
+            self::assertSame('2031-08-01', $e->detail['extensionFrom']);
+        }
+        self::assertSame('2031-08-01', $model->stayStatus($this->studentId)['extensionFrom']);
+
+        // A proper extension (starting the day after) is accepted.
+        $extension = $model->submit($this->studentId, '2031-08-01', '2032-01-31', 'any', 'Gia hạn');
+        self::assertSame('submitted', $extension['status']);
+
+        // While it is pending, no second application, even for other dates.
+        try {
+            $model->submit($this->studentId, '2032-03-01', '2032-06-30', 'any', null);
+            self::fail('Only one pending application at a time.');
+        } catch (\App\Models\ResidenceStayConflict $e) {
+            self::assertSame('PENDING_APPLICATION', $e->getMessage());
+        }
+    }
+
+    public function test_approval_is_refused_if_another_stay_was_granted_meanwhile(): void
+    {
+        $model = new ResidenceApplication();
+        $pending = $model->submit($this->studentId, '2030-08-01', '2031-07-31', 'any', null);
+        // Simulate a contract created by another path for overlapping dates.
+        $this->db->prepare(
+            "INSERT INTO residence_applications (application_number, user_id, start_date, end_date, preferred_room_type, status)
+             VALUES (?, ?, '2030-09-01', '2031-06-30', 'any', 'approved')"
+        )->execute(['KTX-T-' . bin2hex(random_bytes(3)), $this->studentId]);
+        $otherApp = (int)$this->db->lastInsertId();
+        $this->db->prepare(
+            "INSERT INTO residence_contracts (contract_number, application_id, user_id, start_date, end_date, status)
+             VALUES (?, ?, ?, '2030-09-01', '2031-06-30', 'active')"
+        )->execute(['HD-T-' . bin2hex(random_bytes(3)), $otherApp, $this->studentId]);
+
+        try {
+            $model->review((int)$pending['id'], $this->managerId, 'approve', null);
+            self::fail('Approving an overlapping stay must be refused.');
+        } catch (\App\Models\ResidenceStayConflict $e) {
+            self::assertSame('STAY_OVERLAP', $e->getMessage());
+        }
+    }
+
     private function createUser(string $role): int
     {
         $email = 'ktx-test-' . bin2hex(random_bytes(6)) . '@example.test';

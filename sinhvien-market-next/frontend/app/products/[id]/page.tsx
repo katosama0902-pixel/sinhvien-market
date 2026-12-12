@@ -101,7 +101,7 @@ function ProductDetailContent() {
 
   async function onChat() {
     if (!user) {
-      router.push("/login-role");
+      router.push("/login");
       return;
     }
     if (!product) return;
@@ -121,7 +121,7 @@ function ProductDetailContent() {
 
   async function onWishlist() {
     if (!user) {
-      router.push("/login-role");
+      router.push("/login");
       return;
     }
     if (!product) return;
@@ -141,7 +141,7 @@ function ProductDetailContent() {
   async function onCheckout(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user || !product) {
-      router.push("/login-role");
+      router.push("/login");
       return;
     }
     setCheckoutBusy(true);

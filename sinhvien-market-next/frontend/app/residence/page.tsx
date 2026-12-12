@@ -5,7 +5,9 @@ import Link from "next/link";
 import {
   Building2,
   CheckCircle2,
+  CalendarPlus,
   Clock,
+  Eye,
   FileCheck2,
   Send,
   ShieldCheck,
@@ -20,11 +22,13 @@ import {
 import {
   getResidenceApplications,
   getResidenceContracts,
+  getResidenceStayStatus,
   getStudentDormProfile,
   submitResidenceApplication,
   updateStudentDormProfile,
   type ResidenceApplication,
   type ResidenceContract,
+  type ResidenceStayStatus,
   type StudentDormProfile,
 } from "@/lib/api/residence";
 import { ApiError } from "@/lib/api/types";
@@ -95,6 +99,7 @@ function ResidenceContent() {
   const [profile, setProfile] = useState<StudentDormProfile | null>(null);
   const [applications, setApplications] = useState<ResidenceApplication[]>([]);
   const [contracts, setContracts] = useState<ResidenceContract[]>([]);
+  const [stay, setStay] = useState<ResidenceStayStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [reloadKey, setReloadKey] = useState(0);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -114,13 +119,15 @@ function ResidenceContent() {
     let active = true;
     async function loadResidenceData() {
       try {
-        const [nextProfile, nextApplications, nextContracts] =
+        const [nextProfile, nextApplications, nextContracts, nextStay] =
           await Promise.all([
             getStudentDormProfile(activeUser),
             getResidenceApplications(activeUser),
             getResidenceContracts(activeUser),
+            getResidenceStayStatus(activeUser),
           ]);
         if (!active) return;
+        setStay(nextStay);
         setProfile(nextProfile);
         setApplications(nextApplications);
         setContracts(nextContracts);
@@ -183,9 +190,16 @@ function ResidenceContent() {
   async function submitApplication(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!user) return;
-    setSubmitting(true);
     setError("");
     setNotice("");
+    if (stay?.extensionFrom && period.startDate && period.startDate < stay.extensionFrom) {
+      setError(
+        `Bạn đang có thời gian lưu trú đến ${formatIsoDateVi(stay.currentContract?.endDate ?? "")}. ` +
+          `Đăng ký gia hạn phải bắt đầu từ ${formatIsoDateVi(stay.extensionFrom)} trở đi để không chồng lên thời gian hiện tại.`,
+      );
+      return;
+    }
+    setSubmitting(true);
     try {
       await submitResidenceApplication(period, user);
       setPeriod({
@@ -461,6 +475,50 @@ function ResidenceContent() {
                   </div>
                 </div>
 
+                {stay?.pendingApplication && (
+                  <p
+                    data-testid="stay-pending"
+                    className="mt-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs font-semibold text-amber-700 dark:text-amber-300"
+                  >
+                    Hồ sơ {stay.pendingApplication.applicationNumber} (
+                    {formatIsoDateVi(stay.pendingApplication.startDate)} –{" "}
+                    {formatIsoDateVi(stay.pendingApplication.endDate)}) đang chờ xét
+                    duyệt. Mỗi lần chỉ gửi một hồ sơ — vui lòng chờ kết quả.
+                  </p>
+                )}
+                {stay?.currentContract && stay.extensionFrom && (
+                  <div
+                    data-testid="stay-current"
+                    className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-500/25 bg-blue-500/5 p-3 text-xs font-semibold text-fg"
+                  >
+                    <span>
+                      Bạn đang có thời gian lưu trú{" "}
+                      {formatIsoDateVi(stay.currentContract.startDate)} –{" "}
+                      {formatIsoDateVi(stay.currentContract.endDate)} (HĐ{" "}
+                      {stay.currentContract.contractNumber}). Đăng ký mới chỉ dùng để{" "}
+                      <b>gia hạn</b>, bắt đầu từ {formatIsoDateVi(stay.extensionFrom)}.
+                    </span>
+                    <button
+                      type="button"
+                      data-testid="stay-extend"
+                      onClick={() =>
+                        setPeriod((current) => ({
+                          ...current,
+                          startDate: stay.extensionFrom ?? current.startDate,
+                          endDate:
+                            current.endDate && current.endDate > (stay.extensionFrom ?? "")
+                              ? current.endDate
+                              : "",
+                          note: current.note || "Gia hạn lưu trú",
+                        }))
+                      }
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-white hover:bg-primary-dark"
+                    >
+                      <CalendarPlus className="h-3.5 w-3.5" />
+                      Gia hạn từ {formatIsoDateVi(stay.extensionFrom)}
+                    </button>
+                  </div>
+                )}
                 <form onSubmit={submitApplication} className="mt-5 space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <DateFieldVi
@@ -623,6 +681,14 @@ function ResidenceContent() {
                               {formatIsoDateVi(contract.endDate)}
                             </span>
                           </p>
+                          <Link
+                            href={`/residence/contracts/${contract.id}`}
+                            data-testid="view-contract"
+                            className="mt-3 inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                            Xem hợp đồng & thông tin lưu trú (chỉ xem)
+                          </Link>
                         </li>
                       );
                     })}

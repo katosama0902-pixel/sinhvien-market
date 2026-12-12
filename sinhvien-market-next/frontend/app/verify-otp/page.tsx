@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { adminEntryPath } from "@/lib/admin-entry";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -129,7 +130,7 @@ export default function VerifyOtpPage() {
       subtitle="Xác minh địa chỉ email của bạn"
       footer={
         <Link
-          href={sessionRole === "admin" ? "/admin-login" : "/login"}
+          href={sessionRole === "admin" ? adminEntryPath() : "/login"}
           className="inline-flex items-center gap-1.5 text-sm font-medium text-muted transition-colors hover:text-primary"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />

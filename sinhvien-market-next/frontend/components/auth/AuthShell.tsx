@@ -65,7 +65,7 @@ export function AuthShell({
             </div>
           ) : (
             <div className="mb-2 flex justify-center">
-              <Logo href="/login-role" />
+              <Logo href="/" />
             </div>
           )}
 

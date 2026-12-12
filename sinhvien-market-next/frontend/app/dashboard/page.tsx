@@ -97,7 +97,7 @@ function DashboardContent() {
             Bảng điều khiển tổng hợp tin đăng và giao dịch của tài khoản bạn.
           </p>
           <Link
-            href="/login-role"
+            href="/login"
             className="mt-5 inline-flex rounded-xl bg-primary px-4 py-2.5 text-sm font-bold text-white"
           >
             Đến cổng đăng nhập

@@ -297,7 +297,10 @@ class Product extends Model
              FROM products p
              JOIN categories c ON c.id = p.category_id
              JOIN users u ON u.id = p.user_id
-             WHERE p.status = "pending" ORDER BY p.created_at ASC'
+             WHERE p.status = "pending"
+               AND NOT EXISTS (SELECT 1 FROM product_moderation_queue q
+                               WHERE q.product_id = p.id AND q.status = "holding")
+             ORDER BY p.created_at ASC'
         );
     }
 

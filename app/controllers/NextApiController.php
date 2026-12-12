@@ -672,8 +672,17 @@ class NextApiController extends ApiController
     public function products(): void
     {
         $user = $this->requireUser();
+        // Publish this seller's listings whose AI review window has passed.
+        try { \App\Services\ListingModerationQueue::processDue(10, (int)$user['id']); } catch (\Throwable $e) { error_log('Moderation queue: ' . $e->getMessage()); }
         $rows = (new Product())->getByUser((int)$user['id']);
-        $this->success(array_map(fn(array $p): array => $this->productDto($p, $user), $rows));
+        $holds = [];
+        try { $holds = \App\Services\ListingModerationQueue::statusFor(array_column($rows, 'id')); } catch (\Throwable $e) {}
+        $this->success(array_map(function (array $p) use ($user, $holds): array {
+            $dto = $this->productDto($p, $user);
+            $hold = $holds[(int)$p['id']] ?? null;
+            $dto['moderation'] = $hold !== null && $hold['status'] === 'holding' && $p['status'] === 'pending' ? $hold : null;
+            return $dto;
+        }, $rows));
     }
 
     public function createProduct(): void
@@ -767,9 +776,16 @@ class NextApiController extends ApiController
             $review = ['status' => 'suspicious', 'reason' => 'Không thể xác minh tự động; cần Admin duyệt.', 'flags' => []];
         }
         $review = AIModerationService::combine($review, $screening);
+        // Deterministic rules (state-banned goods, 18+/violence) back up the AI.
+        $policy = \App\Services\LocalContentPolicy::check($title, $description);
+        $review = AIModerationService::stricter($review, $policy);
         $products->updateAiReview($productId, $review['status'], $review['reason'] ?? '');
         $status = 'pending';
-        if ($review['status'] === 'safe') {
+        $hold = null;
+        if ($review['status'] === 'safe' && \App\Services\ListingModerationQueue::enabled()) {
+            // Clean on the first pass: wait for the review window (1–3 / 3–5 min) before going live.
+            $hold = \App\Services\ListingModerationQueue::hold($productId, (int)$user['id'], $review, $image !== null, $type, $price);
+        } elseif ($review['status'] === 'safe') {
             $status = 'active';
             $products->updateStatus($productId, 'active');
             // Auto-approved by AI moderation: embed now so AI search finds it immediately (best effort).
@@ -778,14 +794,23 @@ class NextApiController extends ApiController
         } elseif ($review['status'] === 'violation') {
             $status = 'cancelled';
             $products->updateStatus($productId, 'cancelled');
-            try { NotificationService::notifyProductRejected((int)$user['id'], $user['email'], $user['name'], $productId, $title, 'AI phát hiện nội dung vi phạm.'); } catch (\Throwable $e) {}
+            try { NotificationService::notifyProductRejected((int)$user['id'], $user['email'], $user['name'], $productId, $title, ($review['reason'] ?? '') !== '' ? (string)$review['reason'] : 'AI phát hiện nội dung vi phạm.'); } catch (\Throwable $e) {}
         }
         $created = null;
         foreach ($products->getByUser((int)$user['id']) as $row) {
             if ((int)$row['id'] === $productId) { $created = $row; break; }
         }
         $created ??= ['id' => $productId, 'user_id' => $user['id'], 'title' => $title, 'description' => $description, 'category_id' => $categoryId, 'type' => $type, 'price' => $price, 'condition' => $condition, 'status' => $status];
-        $this->created($this->productDto($created, $user), 'Đã tiếp nhận bài đăng.');
+        $dto = $this->productDto($created, $user);
+        $message = 'Đã tiếp nhận bài đăng.';
+        if ($hold !== null) {
+            $dto['moderation'] = \App\Services\ListingModerationQueue::statusFor([$productId])[$productId] ?? null;
+            $message = 'AI đang kiểm duyệt tin của bạn — dự kiến lên sàn sau '
+                . $hold['etaMinutes'][0] . '–' . $hold['etaMinutes'][1] . ' phút.';
+        } elseif ($status === 'cancelled') {
+            $message = 'Tin bị từ chối: ' . ($review['reason'] ?? 'vi phạm chính sách nội dung.');
+        }
+        $this->created($dto, $message);
     }
 
     public function deleteProduct(): void

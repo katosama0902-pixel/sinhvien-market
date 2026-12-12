@@ -123,6 +123,9 @@ class MarketplaceApiController extends ApiController
      */
     public function products(): void
     {
+        // Lazy publisher for the AI moderation hold (works without cron): a couple of
+        // due listings per page view; the second pass is local, no AI call.
+        try { \App\Services\ListingModerationQueue::processDue(3); } catch (\Throwable $e) { error_log('Moderation queue: ' . $e->getMessage()); }
         $keyword = trim($this->queryParameterString('q'));
         if (mb_strlen($keyword, 'UTF-8') > 120) {
             $this->validationError('Từ khóa tìm kiếm không được vượt quá 120 ký tự.');

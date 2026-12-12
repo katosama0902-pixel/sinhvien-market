@@ -24,6 +24,8 @@ class AIModerationService
         'contact_info' => 'ảnh chứa SĐT/link/QR chuyển khoản',
         'ticket' => 'vé sự kiện/voucher',
         'scam' => 'dấu hiệu lừa đảo',
+        'adult' => 'nội dung người lớn/18+',
+        'violence' => 'bạo lực/thù ghét',
     ];
 
     private const SEVERITY = ['safe' => 0, 'suspicious' => 1, 'violation' => 2];
@@ -93,6 +95,26 @@ class AIModerationService
         return ['status' => $status, 'reason' => mb_substr(implode(' | ', array_filter($reasons)), 0, 500), 'flags' => array_values(array_unique($flags))];
     }
 
+    /**
+     * The stricter of two reviews (status, reasons and flags merged).
+     *
+     * @param array{status:string, reason:string, flags?:list<string>} $a
+     * @param array{status:string, reason:string, flags?:list<string>} $b
+     * @return array{status:string, reason:string, flags:list<string>}
+     */
+    public static function stricter(array $a, array $b): array
+    {
+        $status = self::SEVERITY[$b['status']] > self::SEVERITY[$a['status']] ? $b['status'] : $a['status'];
+        $first = self::SEVERITY[$b['status']] > self::SEVERITY[$a['status']] ? $b : $a;
+        $other = $first === $a ? $b : $a;
+        $reasons = array_values(array_filter([trim($first['reason'] ?? ''), $other['status'] !== 'safe' ? trim($other['reason'] ?? '') : '']));
+        return [
+            'status' => $status,
+            'reason' => mb_substr(implode(' | ', array_unique($reasons)), 0, 500),
+            'flags' => array_values(array_unique([...($a['flags'] ?? []), ...($b['flags'] ?? [])])),
+        ];
+    }
+
     private static function prompt(string $title, string $description, bool $hasImage): string
     {
         $prompt = "Bạn là hệ thống kiểm duyệt nội dung cho sàn mua bán đồ cũ của sinh viên ký túc xá.
@@ -112,6 +134,9 @@ Tiêu chí VI PHẠM (status=violation):
 - Hàng cấm: vũ khí, chất kích thích, thuốc lá, vape, thuốc kê đơn (flag restricted)
 - Hàng giả, hàng nhái rõ ràng (flag counterfeit)
 - Lừa đảo rõ ràng, gian lận, cờ bạc (flag scam)
+- Hàng cấm kinh doanh theo pháp luật Việt Nam (Luật Đầu tư 2020 Điều 6; Nghị quyết 173/2024/QH15): ma túy, \"bóng cười\", thuốc lá điện tử/vape/thuốc lá nung nóng, vũ khí, công cụ hỗ trợ (roi điện, bình xịt hơi cay), pháo nổ, động vật hoang dã/ngà voi, giấy tờ tùy thân (CCCD), tài khoản ngân hàng, SIM kích hoạt sẵn, bằng cấp giả, đề thi, dịch vụ thi hộ (flag restricted)
+- Nội dung người lớn/18+ theo Tiêu chuẩn cộng đồng YouTube và Facebook: khiêu dâm, ảnh khỏa thân/hở hang gợi dục, đồ chơi tình dục, phim/clip người lớn, dịch vụ tình dục (\"đi khách\", \"sugar baby\"), đồ lót đã qua sử dụng (flag adult)
+- Bạo lực, máu me, tự hại, ngôn từ thù ghét/phân biệt đối xử, dịch vụ đòi nợ thuê/đánh người (flag violence)
 - Ngôn từ thô tục, xúc phạm cá nhân
 - Mua bán tài khoản game, account trái phép
 
@@ -128,6 +153,8 @@ Tiêu chí AN TOÀN (status=safe):
             $prompt .= "
 Kèm theo là ẢNH SẢN PHẨM người bán tải lên. Kiểm tra thêm trên ảnh:
 - Ảnh có vật cấm (vũ khí, vape, thuốc lá, thuốc, chất kích thích) => violation, flag restricted
+- Ảnh khỏa thân, gợi dục, đồ chơi tình dục, nội dung 18+ => violation, flag adult (ảnh mặc đồ bình thường, đồ bơi/đồ ngủ chụp sản phẩm không người mặc là bình thường)
+- Ảnh máu me, bạo lực, tự hại => violation, flag violence
 - Logo/nhãn hàng hiệu có dấu hiệu nhái, hoặc hàng hiệu mà giá rẻ bất thường => flag counterfeit (violation nếu rõ ràng)
 - Ảnh khác hẳn món ghi trong tiêu đề => suspicious, flag image_mismatch
 - Ảnh chụp màn hình, ảnh catalogue hoặc có watermark của shop/website khác => suspicious, flag stock_photo

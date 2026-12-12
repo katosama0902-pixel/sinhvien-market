@@ -293,6 +293,14 @@ check("Loại tin không hợp lệ -> 422", seller.call("POST", "/api/user/prod
 check("Ảnh giả mạo (text đổi đuôi .jpg) -> 422", seller.call("POST", "/api/user/products", {"title": "Ảnh giả", "description": "mô tả đủ dài để qua kiểm tra",
     "category_id": cats[0]["id"], "type": "sale", "condition": "used", "price": "1000"},
     files={"image": ("x.jpg", b"<?php echo 1; ?>", "image/jpeg")}), (400, 415, 422))
+# W12: kiểm duyệt nâng cấp — hàng cấm theo pháp luật & nội dung 18+ bị từ chối ngay (luật cục bộ, không phụ thuộc AI)
+for label, ttl, desc in [
+    ("Tin 18+ (đồ chơi tình dục) bị từ chối", f"Đồ chơi tình dục mới {RUN}", "Hàng mới chưa dùng, giao kín đáo trong khuôn viên KTX."),
+    ("Tin hàng cấm (thuốc lá điện tử/vape) bị từ chối", f"Vape pod cũ còn tốt {RUN}", "Thuốc lá điện tử dùng 1 tháng, kèm 2 đầu pod và tinh dầu vape."),
+]:
+    bad = check(label, seller.call("POST", "/api/user/products", {"title": ttl, "description": desc,
+        "category_id": cats[0]["id"], "type": "sale", "condition": "used", "price": "150000"}, files={}), (200, 201)) or {}
+    record(bad.get("status") == "cancelled" and bool(bad.get("rejectionReason")), label + " → trạng thái 'Đã gỡ' kèm lý do", f"{bad.get('status')} · {(bad.get('rejectionReason') or '')[:90]}")
 mine = check("Tin của tôi", seller.call("GET", "/api/user/products"), 200) or []
 record(any(p.get("id") == sale_id for p in mine), "Tin vừa đăng xuất hiện trong Tin của tôi", f"{len(mine)} tin")
 pend = items(check("Admin xem tin chờ duyệt", admin.call("GET", "/api/admin/products?tab=pending"), 200))

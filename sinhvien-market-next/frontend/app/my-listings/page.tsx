@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowUp,
   CircleAlert,
@@ -9,6 +10,7 @@ import {
   LoaderCircle,
   PackageOpen,
   Plus,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -44,6 +46,13 @@ const STATUS: Record<UserListing["status"], { label: string; className: string }
   },
 };
 
+function formatLeft(seconds: number): string {
+  if (seconds <= 0) return "sắp lên sàn…";
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `còn ${m}:${String(s).padStart(2, "0")}`;
+}
+
 function MyListingsContent() {
   const { user, loadingUser } = useMainShell();
   const [listings, setListings] = useState<UserListing[]>([]);
@@ -51,12 +60,15 @@ function MyListingsContent() {
   const [workingId, setWorkingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [now, setNow] = useState(() => Date.now());
+  const [loadedAt, setLoadedAt] = useState(() => Date.now());
 
   const refresh = useCallback(async () => {
     if (!user) return;
     setLoading(true);
     try {
       setListings(await getMyListings(user));
+      setLoadedAt(Date.now());
       setError("");
     } catch (cause) {
       setError(
@@ -71,6 +83,38 @@ function MyListingsContent() {
     if (loadingUser || !user) return;
     void Promise.resolve().then(refresh);
   }, [loadingUser, refresh, user]);
+
+  // Right after posting: say when the listing will go live.
+  const createdId = Number(useSearchParams().get("created") ?? 0);
+  const createdHold = listings.find((l) => l.id === createdId)?.moderation;
+  const createdNotice = createdHold
+    ? `AI đang kiểm duyệt tin của bạn (${createdHold.etaLabel}). Tin sẽ tự lên sàn khi kiểm duyệt xong.`
+    : "";
+
+  // While a listing is in its AI review window, tick the countdown and reload when
+  // it is due (the server publishes it on that request).
+  const holding = listings.some((listing) => listing.moderation);
+  useEffect(() => {
+    if (!holding) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [holding]);
+  useEffect(() => {
+    if (!holding) return;
+    const nextDue = Math.min(
+      ...listings
+        .filter((listing) => listing.moderation)
+        .map((listing) => listing.moderation!.secondsLeft),
+    );
+    const timer = window.setTimeout(
+      () => {
+        setLoadedAt(Date.now());
+        void getMyListings(user!).then(setListings).catch(() => undefined);
+      },
+      Math.max(5, Math.min(nextDue + 2, 30)) * 1000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [holding, listings, user]);
 
   async function onDelete(listing: UserListing) {
     if (!user || !window.confirm(`Gỡ tin “${listing.title}” khỏi gian hàng?`)) {
@@ -110,7 +154,7 @@ function MyListingsContent() {
       title="Tin đăng của tôi"
       description="Theo dõi trạng thái duyệt và quản lý các sản phẩm bạn đang đăng."
     >
-      <FlowAlert error={error} success={notice} />
+      <FlowAlert error={error} success={notice || createdNotice} />
       <div className="mb-5 flex justify-end">
         <Link
           href="/products/create"
@@ -228,11 +272,26 @@ function MyListingsContent() {
                         Gỡ tin
                       </Button>
                     )}
-                  {listing.status === "pending" && (
-                    <span className="flex items-center gap-1 text-xs text-muted">
-                      <Clock3 className="h-3.5 w-3.5" /> Đang chờ duyệt
-                    </span>
-                  )}
+                  {listing.status === "pending" &&
+                    (listing.moderation ? (
+                      <span
+                        data-testid="moderation-hold"
+                        className="flex items-center gap-1.5 rounded-lg bg-violet-500/10 px-2 py-1 text-xs font-semibold text-violet-700 dark:text-violet-300"
+                        title={listing.moderation.reasons ?? undefined}
+                      >
+                        <ShieldCheck className="h-3.5 w-3.5" />
+                        AI đang kiểm duyệt · {listing.moderation.etaLabel}
+                        {" · "}
+                        {formatLeft(
+                          listing.moderation.secondsLeft -
+                            Math.floor((now - loadedAt) / 1000),
+                        )}
+                      </span>
+                    ) : (
+                      <span className="flex items-center gap-1 text-xs text-muted">
+                        <Clock3 className="h-3.5 w-3.5" /> Đang chờ Admin duyệt
+                      </span>
+                    ))}
                 </div>
               </article>
             );

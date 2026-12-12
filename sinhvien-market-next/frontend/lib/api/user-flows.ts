@@ -26,9 +26,21 @@ export interface UserListingInput {
   image?: File;
 }
 
+export interface ListingModerationHold {
+  track: "fast" | "slow";
+  status: "holding";
+  releaseAt: string;
+  secondsLeft: number;
+  /** e.g. "Kiểm duyệt nhanh (1–3 phút)". */
+  etaLabel: string;
+  reasons: string | null;
+}
+
 export interface UserListing extends MarketplaceProduct {
   description: string;
   rejectionReason: string | null;
+  /** Set while the AI moderation hold runs (real API only). */
+  moderation?: ListingModerationHold | null;
 }
 
 export interface UserTransaction

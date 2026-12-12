@@ -61,13 +61,35 @@ class ResidenceNotice extends Model
         string $audience,
         ?string $startsAt,
         ?string $endsAt,
-        int $createdBy
+        int $createdBy,
+        bool $featured = false,
+        ?string $eventAt = null,
+        ?string $location = null
     ): int {
         return $this->insert(
             "INSERT INTO residence_notices
-                (notice_type, title, body, audience, starts_at, ends_at, status, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, 'published', ?)",
-            [$type, $title, $body, $audience, $startsAt, $endsAt, $createdBy]
+                (notice_type, title, body, audience, starts_at, ends_at, event_at, location, status, is_featured, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published', ?, ?)",
+            [$type, $title, $body, $audience, $startsAt, $endsAt, $eventAt, $location, $featured ? 1 : 0, $createdBy]
+        );
+    }
+
+    /**
+     * Special events shown as a banner to everyone (guests included): published, featured,
+     * for all students, inside their display window and not over for more than a day.
+     * Only event content, never the author.
+     */
+    public function featuredEvents(int $limit = 3): array
+    {
+        return $this->query(
+            "SELECT n.id, n.title, n.body, n.event_at, n.location, n.starts_at, n.ends_at
+             FROM residence_notices n
+             WHERE n.notice_type = 'event' AND n.status = 'published' AND n.is_featured = 1 AND n.audience = 'all'
+               AND (n.starts_at IS NULL OR n.starts_at <= CURRENT_TIMESTAMP)
+               AND (n.ends_at IS NULL OR n.ends_at >= CURRENT_TIMESTAMP)
+               AND (n.event_at IS NULL OR n.event_at >= CURRENT_TIMESTAMP - INTERVAL 1 DAY)
+             ORDER BY n.event_at IS NULL, n.event_at, n.id DESC
+             LIMIT " . max(1, min(10, $limit))
         );
     }
 

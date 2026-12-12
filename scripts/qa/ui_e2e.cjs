@@ -751,6 +751,51 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     await mctx.close();
   }
 
+  // ------------------------------------------------------------ W12. Trợ lý nội quy nổi, sự kiện đặc biệt
+  group = "UI-W12. Trợ lý nội quy nổi & sự kiện đặc biệt";
+  console.log("\n=== " + group + " ===");
+  {
+    const fctx = await browser.newContext({ viewport: { width: 1366, height: 860 } });
+    await apiLogin(fctx, "lehoangnam@hutech.example.edu");
+    const fp = await fctx.newPage();
+    await step("Banner sự kiện đặc biệt (School Fest) trên trang chợ", async () => {
+      await fp.goto(BASE + "/products", { waitUntil: "networkidle" });
+      const banner = fp.getByTestId("featured-event-banner");
+      await banner.waitFor({ timeout: 10000 });
+      const text = (await banner.innerText()).replace(/\s+/g, " ");
+      await shot(fp, "w12-banner-su-kien");
+      if (!/School Fest/.test(text)) throw new Error(text);
+      return text.slice(0, 110);
+    });
+    await step("Bấm 'Xem chi tiết' → trang thông báo có khối sự kiện đặc biệt", async () => {
+      await fp.getByTestId("featured-event-banner").getByRole("link", { name: "Xem chi tiết" }).click();
+      await fp.getByTestId("featured-event").first().waitFor({ timeout: 15000 });
+      await shot(fp, "w12-su-kien-dac-biet");
+      return (await fp.getByTestId("featured-event").first().innerText()).split("\n").slice(0, 3).join(" · ");
+    });
+    await step("Nút 'Trợ lý nội quy' góc phải trả lời kèm căn cứ", async () => {
+      await fp.goto(BASE + "/products", { waitUntil: "networkidle" });
+      await fp.getByTestId("rules-assistant-fab").click();
+      const panel = fp.getByTestId("rules-assistant-panel");
+      await panel.getByLabel("Câu hỏi về nội quy").fill("Có được nuôi mèo trong phòng không?");
+      await panel.getByRole("button", { name: "Gửi câu hỏi" }).click();
+      const answer = panel.getByTestId("rules-assistant-answer").last();
+      await answer.waitFor({ timeout: 15000 });
+      const text = await answer.innerText();
+      await shot(fp, "w12-tro-ly-noi-quy-noi");
+      if (!/thú cưng/i.test(text) || !/Căn cứ/.test(text)) throw new Error(text.slice(0, 120));
+      return text.replace(/\s+/g, " ").slice(0, 110);
+    });
+    await step("Không có nút trợ lý nổi ở trang chat (tập trung trò chuyện)", async () => {
+      await fp.goto(BASE + "/chat", { waitUntil: "networkidle" });
+      const fab = await fp.getByTestId("rules-assistant-fab").count();
+      const banner = await fp.getByTestId("featured-event-banner").count();
+      if (fab || banner) throw new Error(`fab=${fab} banner=${banner}`);
+      return "ẩn ở /chat";
+    });
+    await fctx.close();
+  }
+
   record(spIssues.length + bpIssues.length === 0, "Không có lỗi JS/API 5xx trong các luồng thao tác", [...spIssues, ...bpIssues].slice(0, 4).join(" | "));
   fs.writeFileSync(path.join(OUT, "ui_results.json"), JSON.stringify({ results, crawl }, null, 1));
   const passed = results.filter((r) => r.ok).length;

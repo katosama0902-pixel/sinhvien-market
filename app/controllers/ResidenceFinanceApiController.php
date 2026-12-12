@@ -207,10 +207,26 @@ class ResidenceFinanceApiController extends ApiController
             'audience' => (string)$row['audience'],
             'startsAt' => $row['starts_at'],
             'endsAt' => $row['ends_at'],
+            'eventAt' => $row['event_at'] ?? null,
+            'location' => $row['location'] ?? null,
+            'isFeatured' => (bool)($row['is_featured'] ?? false),
             'status' => (string)$row['status'],
             'authorName' => (string)$row['author_name'],
             'createdAt' => (string)$row['created_at'],
         ], $rows));
+    }
+
+    /** GET /api/residence/featured-events — public: special events for the site-wide banner. */
+    public function featuredEvents(): void
+    {
+        $this->success(array_map(static fn(array $row): array => [
+            'id' => (int)$row['id'],
+            'title' => (string)$row['title'],
+            'body' => (string)$row['body'],
+            'eventAt' => $row['event_at'],
+            'location' => $row['location'],
+            'endsAt' => $row['ends_at'],
+        ], (new ResidenceNotice())->featuredEvents()));
     }
 
     public function createNotice(): void
@@ -224,6 +240,17 @@ class ResidenceFinanceApiController extends ApiController
         $audience = $this->field($data, 'audience', 'all');
         $startsAt = $this->field($data, 'startsAt');
         $endsAt = $this->field($data, 'endsAt');
+        $eventAt = $this->field($data, 'eventAt');
+        $location = $this->field($data, 'location');
+        $featured = filter_var($data['isFeatured'] ?? false, FILTER_VALIDATE_BOOL);
+        if ($type !== 'event') {
+            // Date, place and the banner only make sense for events.
+            [$eventAt, $location, $featured] = ['', '', false];
+        }
+        if (($eventAt !== '' && !$this->isValidDateTime($eventAt)) || mb_strlen($location) > 180
+            || ($featured && $audience !== 'all')) {
+            $this->validationError('Sự kiện đặc biệt cần thời gian hợp lệ, địa điểm tối đa 180 ký tự và hiển thị cho tất cả sinh viên.');
+        }
         if (!in_array($type, ['announcement', 'event', 'rule'], true)
             || mb_strlen($title) < 3 || mb_strlen($title) > 180
             || mb_strlen($body) < 3 || mb_strlen($body) > 10000
@@ -240,7 +267,10 @@ class ResidenceFinanceApiController extends ApiController
             $audience,
             $startsAt !== '' ? str_replace('T', ' ', $startsAt) . (strlen($startsAt) === 16 ? ':00' : '') : null,
             $endsAt !== '' ? str_replace('T', ' ', $endsAt) . (strlen($endsAt) === 16 ? ':00' : '') : null,
-            (int)$user['id']
+            (int)$user['id'],
+            $featured,
+            $eventAt !== '' ? str_replace('T', ' ', $eventAt) . (strlen($eventAt) === 16 ? ':00' : '') : null,
+            $location !== '' ? $location : null
         );
         $this->created(['id' => $id], 'Đã đăng thông báo.');
     }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { EventNoticeFields, eventFieldsFrom } from "@/components/residence/EventNoticeFields";
 import { Archive, BookOpenCheck, CalendarDays, Megaphone, Send } from "lucide-react";
 import { AdminKtxHeader } from "@/components/admin/AdminKtxHeader";
 import { AdminShell, useAdminShell } from "@/components/admin/AdminShell";
@@ -83,6 +84,7 @@ function NoticesAdminContent() {
         audience: String(data.get("audience")) as ResidenceNotice["audience"],
         startsAt: String(data.get("startsAt") ?? "") || undefined,
         endsAt: String(data.get("endsAt") ?? "") || undefined,
+        ...eventFieldsFrom(data),
       });
       form.reset();
       setMessage("Đã đăng. Sinh viên thấy ngay ở trang Thông báo & Nội quy.");
@@ -184,6 +186,7 @@ function NoticesAdminContent() {
               <input name="endsAt" type="datetime-local" className={fieldClass} />
             </label>
           </div>
+          <EventNoticeFields fieldClass={fieldClass} />
           <p className="text-xs text-muted">Để trống thời gian nếu muốn đăng ngay và không hết hạn.</p>
           <button
             disabled={busy}

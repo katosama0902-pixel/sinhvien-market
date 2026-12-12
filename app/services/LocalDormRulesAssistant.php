@@ -15,8 +15,22 @@ use App\Services\Matching\VietnameseBm25;
  */
 class LocalDormRulesAssistant
 {
-    /** BM25+coverage score below which a rule is not considered an answer. */
-    private const MIN_SCORE = 0.40;
+    /**
+     * BM25+coverage score below which a rule is not considered an answer. Measured on the
+     * 19 published rules: real questions score 0.75+, off-topic ones (bus fares, weather,
+     * canteen) 0.44–0.51 because short words collide once accents are gone (vé/về/vệ).
+     */
+    private const MIN_SCORE = 0.55;
+    /**
+     * Topics the dorm rules do not cover (diacritics-free) and who answers them instead.
+     * Checked first, so "học phí" is not answered with the dorm fee rule.
+     */
+    private const OUT_OF_SCOPE = [
+        'hoc phi' => 'phòng Kế hoạch – Tài chính của trường', 'hoc bong' => 'phòng Công tác sinh viên của trường',
+        'mon hoc' => 'phòng Đào tạo của trường', 'hoc phan' => 'phòng Đào tạo của trường', 'lich thi' => 'phòng Đào tạo của trường',
+        'diem thi' => 'phòng Đào tạo của trường', 'thoi khoa bieu' => 'phòng Đào tạo của trường', 'tot nghiep' => 'phòng Đào tạo của trường',
+        'xe buyt' => 'đơn vị vận tải hoặc trang thông tin xe buýt', 'thoi tiet' => 'dịch vụ dự báo thời tiết',
+    ];
     /** Secondary rules are shown only when nearly as relevant as the best one. */
     private const RELATIVE_CUTOFF = 0.85;
     private const MAX_SOURCES = 2;
@@ -45,6 +59,16 @@ class LocalDormRulesAssistant
         'hu hong' => 'bao hong sua chua', 'bi hong' => 'bao hong sua chua', 'chay no' => 'phong chay chua chay',
         'xe may' => 'gui xe', 'nuoi meo' => 'thu cung', 'nuoi cho' => 'thu cung', 'uong ruou' => 'ruou bia',
         'chuyen phong' => 'chuyen phong tra phong', 'roi ktx' => 'tra phong', 'nau com' => 'nau an thiet bi dien',
+        'hut thuoc' => 'thuoc la', 'vape' => 'thuoc la dien tu', 'pod' => 'thuoc la dien tu', 'shisha' => 'thuoc la',
+        'uong bia' => 'ruou bia', 'nhau' => 'ruou bia', 'say xin' => 'ruou bia',
+        'tam tru' => 'dang ky tam tru', 've que' => 'vang mat', 'vang nha' => 'vang mat', 'di thuc tap' => 'vang mat',
+        'bi phat' => 'xu ly vi pham', 'ky luat' => 'xu ly vi pham khien trach canh cao', 'bi duoi' => 'xu ly vi pham cham dut hop dong',
+        'khien trach' => 'xu ly vi pham', 'canh cao' => 'xu ly vi pham',
+        'quyen loi' => 'quyen', 'khieu nai' => 'quyen kien nghi khieu nai', 'bi cam' => 'nghiem cam', 'cam lam' => 'nghiem cam',
+        'co bac' => 'danh bac nghiem cam', 'danh bai' => 'danh bac nghiem cam', 'ma tuy' => 'ma tuy nghiem cam',
+        'cho o ke' => 'chuyen nhuong cho thue lai', 'o ghep' => 'chuyen nhuong cho thue lai', 'sang phong' => 'chuyen nhuong cho thue lai',
+        'co chay' => 'phong chay chua chay bao chay', 'bi chay' => 'phong chay chua chay bao chay', 'hoa hoan' => 'phong chay chua chay',
+        'mat khau' => 'wifi dang nhap', 'mang yeu' => 'wifi', 'internet' => 'wifi',
     ];
 
     public function __construct(private readonly ResidenceNotice $notices = new ResidenceNotice())
@@ -56,6 +80,16 @@ class LocalDormRulesAssistant
      */
     public function answer(string $question, ?int $userId): array
     {
+        $plain = ' ' . VietnameseBm25::stripDiacritics($question) . ' ';
+        foreach (self::OUT_OF_SCOPE as $phrase => $who) {
+            if (preg_match('/\b' . preg_quote($phrase, '/') . '\b/u', $plain)) {
+                return [
+                    'answer' => "Câu hỏi này nằm ngoài nội quy KTX. Bạn vui lòng liên hệ {$who} để được giải đáp chính xác.",
+                    'sources' => [],
+                    'modelKey' => 'local-dorm-rules-bm25-vi-v3',
+                ];
+            }
+        }
         $rules = [];
         $documents = [];
         foreach ($this->notices->activeRulesForAssistant($userId) as $rule) {
@@ -78,7 +112,8 @@ class LocalDormRulesAssistant
                 }
                 $rule = $rules[$id];
                 $sources[] = ['id' => (int)$rule['id'], 'title' => (string)$rule['title']];
-                $answers[] = '• ' . $rule['title'] . ': ' . mb_substr(trim(strip_tags((string)$rule['body'])), 0, 700);
+                // Rules end with their legal basis ("Căn cứ: …"): keep it in the answer.
+                $answers[] = '• ' . $rule['title'] . ': ' . mb_substr(trim(strip_tags((string)$rule['body'])), 0, 1000);
             }
         }
 
@@ -87,7 +122,7 @@ class LocalDormRulesAssistant
                 ? implode("\n\n", $answers)
                 : 'Tôi chưa tìm thấy quy định phù hợp trong các nội quy đang được công bố. Vui lòng liên hệ Ban quản lý KTX để được xác nhận.',
             'sources' => $sources,
-            'modelKey' => 'local-dorm-rules-bm25-vi-v2',
+            'modelKey' => 'local-dorm-rules-bm25-vi-v3',
         ];
     }
 

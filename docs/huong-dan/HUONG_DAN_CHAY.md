@@ -101,8 +101,14 @@ Luôn mở bằng **`localhost`**, đừng dùng `127.0.0.1`: cookie đăng nh�
 Chỉ chạy trên DB dành cho demo hoặc thử nghiệm:
 
 ```powershell
-# 12 nội quy KTX mẫu (Trợ lý nội quy trả lời từ đây). Chạy lại không bị trùng.
+# 19 nội quy KTX, mỗi mục ghi căn cứ (Thông tư 27/2011/TT-BGDĐT, Luật Cư trú, luật thuốc lá,
+# rượu bia, PCCC 2024…; giờ giấc theo mô hình KTX ĐHQG-HCM). Trợ lý nội quy trả lời từ đây.
+# Chạy lại được: mục cùng tiêu đề được cập nhật nội dung, mục còn thiếu được thêm.
 Get-Content .\database\demo\dorm-rules.sql -Raw | mysql -u root sinhvien_market
+
+# Sự kiện đặc biệt mẫu "School Fest" (banner trên toàn trang sinh viên), ngày tính từ hôm chạy.
+# Cần migration 20261213_featured_events (php scripts/migrate.php).
+Get-Content .\database\demo\featured-event.sql -Raw | mysql -u root sinhvien_market
 
 # 20 tài khoản sinh viên test + 108 sản phẩm. Từ chối chạy ở production hoặc khi chạy lần 2.
 $env:TEST_ACCOUNTS_PASSWORD = "<mật khẩu chung tự đặt>"

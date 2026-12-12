@@ -51,9 +51,24 @@ export interface ResidenceNotice {
   audience: "all" | "residents";
   startsAt: string | null;
   endsAt: string | null;
+  /** Events only: when and where it takes place. */
+  eventAt?: string | null;
+  location?: string | null;
+  /** Special event shown as a banner across the student site. */
+  isFeatured?: boolean;
   status: "published" | "archived";
   authorName: string;
   createdAt: string;
+}
+
+/** Public view of a special event (banner, announcements hero). */
+export interface FeaturedEvent {
+  id: number;
+  title: string;
+  body: string;
+  eventAt: string | null;
+  location: string | null;
+  endsAt: string | null;
 }
 
 interface MockFinanceStore {
@@ -233,6 +248,21 @@ function createDefaultFinanceStore(): MockFinanceStore {
         createdAt: "2026-11-11 10:00:00",
       },
       {
+        id: 309,
+        type: "event",
+        title: "School Fest 2026 – Đêm hội sinh viên KTX",
+        body: "Đêm hội cuối năm dành cho toàn thể sinh viên: sân khấu âm nhạc của các CLB, gian hàng ẩm thực, khu trò chơi dân gian và phiên chợ đồ cũ SinhVienMarket. Vào cửa miễn phí bằng thẻ sinh viên; kết thúc trước giờ giới nghiêm 23:00.",
+        audience: "all",
+        startsAt: null,
+        endsAt: null,
+        eventAt: "2026-12-23 18:00:00",
+        location: "Sân khấu trung tâm KTX",
+        isFeatured: true,
+        status: "published",
+        authorName: "Đoàn Thanh niên & CLB Tự quản KTX",
+        createdAt: "2026-12-10 09:00:00",
+      },
+      {
         id: 303,
         type: "rule",
         title: "Nội quy giờ giấc ra vào cổng KTX (05:00 – 23:00) và giờ yên tĩnh ban đêm",
@@ -367,6 +397,23 @@ export const getResidenceNotices = async (): Promise<ResidenceNotice[]> => {
     );
   }
   return apiRequest<ResidenceNotice[]>("/residence/notices");
+};
+
+/** Special events for the site-wide banner (public, no login needed). */
+export const getFeaturedEvents = async (): Promise<FeaturedEvent[]> => {
+  if (USE_MOCK) {
+    return readMockFinanceStore()
+      .notices.filter((n) => n.type === "event" && n.isFeatured && n.status === "published")
+      .map((n) => ({
+        id: n.id,
+        title: n.title,
+        body: n.body,
+        eventAt: n.eventAt ?? null,
+        location: n.location ?? null,
+        endsAt: n.endsAt,
+      }));
+  }
+  return apiRequest<FeaturedEvent[]>("/residence/featured-events");
 };
 
 export const getAdminFeeCategories = () => getFeeCategories();
@@ -507,6 +554,9 @@ export const createResidenceNotice = async (input: {
   audience: ResidenceNotice["audience"];
   startsAt?: string;
   endsAt?: string;
+  eventAt?: string;
+  location?: string;
+  isFeatured?: boolean;
 }): Promise<{ id: number }> => {
   if (!USE_MOCK) {
     return apiRequest<{ id: number }>("/admin/residence/notices", {
@@ -524,6 +574,9 @@ export const createResidenceNotice = async (input: {
     audience: input.audience,
     startsAt: input.startsAt || null,
     endsAt: input.endsAt || null,
+    eventAt: input.type === "event" ? input.eventAt || null : null,
+    location: input.type === "event" ? input.location || null : null,
+    isFeatured: input.type === "event" && Boolean(input.isFeatured),
     status: "published",
     authorName: "Ban Quản lý KTX",
     createdAt: new Date().toISOString().slice(0, 19).replace("T", " "),

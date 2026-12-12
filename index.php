@@ -323,6 +323,7 @@ $router->get('api/residence/payments', 'ResidenceFinanceApi', 'payments');
 $router->post('api/residence/payments', 'ResidenceFinanceApi', 'recordPayment');
 $router->post('api/admin/residence/payments/{id}/review', 'ResidenceFinanceApi', 'reviewPayment');
 $router->get('api/residence/notices', 'ResidenceFinanceApi', 'notices');
+$router->get('api/residence/featured-events', 'ResidenceFinanceApi', 'featuredEvents');
 $router->post('api/admin/residence/notices', 'ResidenceFinanceApi', 'createNotice');
 $router->post('api/admin/residence/notices/{id}/archive', 'ResidenceFinanceApi', 'archiveNotice');
 $router->get('api/admin/roles', 'ResidenceApi', 'assignableRoles');

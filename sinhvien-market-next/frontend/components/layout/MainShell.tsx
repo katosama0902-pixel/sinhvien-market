@@ -42,6 +42,9 @@ import { setFlash } from "@/lib/flash";
 import { HEADER_IMAGE_KEY } from "@/lib/api/smart-search";
 import { UserAvatar } from "@/components/ui/UserAvatar";
 import { personalMenuGroups } from "@/components/layout/personalMenu";
+import { RulesAssistantFab } from "@/components/assistant/RulesAssistantFab";
+import { isFocusRoute } from "@/components/layout/focusRoutes";
+import { FeaturedEventBanner } from "@/components/residence/FeaturedEventBanner";
 
 interface MainShellContextValue {
   user: AuthUser | null;
@@ -261,6 +264,8 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
   // Giveaway or "Đăng bán"; one button leads back to the marketplace.
   const ktxMode =
     pathname.startsWith("/residence") || pathname.startsWith("/rentals");
+  // Paying and chatting need full attention: no event banner, no floating assistant.
+  const focusRoute = isFocusRoute(pathname);
 
   return (
     <MainShellContext.Provider
@@ -838,6 +843,8 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
           </div>
         </nav>
 
+        {!focusRoute && <FeaturedEventBanner />}
+
         <div className="mx-auto w-full max-w-7xl px-4 pt-3">
           <FlashBanner />
         </div>
@@ -940,6 +947,7 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
           </div>
         </footer>
       </div>
+      {!focusRoute && !loadingUser && <RulesAssistantFab user={user} />}
       {portalNotice && (
         <PortalAccessDialog
           title={portalNotice.title}

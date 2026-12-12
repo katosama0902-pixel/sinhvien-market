@@ -7,10 +7,14 @@ import {
   Bell,
   BookOpen,
   Calendar,
+  MapPin,
   Megaphone,
   MessageSquareMore,
+  PartyPopper,
   Search,
 } from "lucide-react";
+import { EventNoticeFields, eventFieldsFrom } from "@/components/residence/EventNoticeFields";
+import { eventCountdown, formatEventTime } from "@/components/residence/FeaturedEventBanner";
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
 import {
   KtxPageHeader,
@@ -103,6 +107,7 @@ function ResidenceAnnouncementsContent() {
         audience: String(form.get("audience")) as ResidenceNotice["audience"],
         startsAt: String(form.get("startsAt") ?? "") || undefined,
         endsAt: String(form.get("endsAt") ?? "") || undefined,
+        ...eventFieldsFrom(form),
       });
       formElement.reset();
       setNotice("Đã đăng bản tin mới lên bảng thông báo KTX.");
@@ -258,6 +263,10 @@ function ResidenceAnnouncementsContent() {
               className="mt-1 block w-full rounded-xl border border-border bg-bg px-3.5 py-2.5 text-sm font-medium text-fg"
             />
           </label>
+          <EventNoticeFields
+            className="md:col-span-2"
+            fieldClass="mt-1 block w-full rounded-xl border border-border bg-bg px-3.5 py-2.5 text-sm font-medium text-fg"
+          />
           <button
             disabled={busy}
             className="cursor-pointer rounded-xl bg-primary px-5 py-2.5 text-sm font-extrabold text-white disabled:opacity-50 md:col-span-2"
@@ -266,6 +275,42 @@ function ResidenceAnnouncementsContent() {
           </button>
         </form>
       )}
+
+      {items
+        .filter((item) => item.type === "event" && item.isFeatured && item.status === "published")
+        .map((item) => {
+          const when = formatEventTime(item.eventAt ?? null);
+          const countdown = eventCountdown(item.eventAt ?? null);
+          return (
+            <section
+              key={item.id}
+              id={`event-${item.id}`}
+              data-testid="featured-event"
+              className="mb-6 scroll-mt-24 overflow-hidden rounded-3xl bg-gradient-to-br from-fuchsia-600 via-violet-600 to-indigo-600 p-6 text-white shadow-lg sm:p-8"
+            >
+              <p className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-xs font-extrabold">
+                <PartyPopper className="h-3.5 w-3.5" />
+                Sự kiện đặc biệt{countdown ? ` · ${countdown}` : ""}
+              </p>
+              <h2 className="mt-3 text-2xl font-black sm:text-3xl">{item.title}</h2>
+              <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm font-semibold text-white/90">
+                {when && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <Calendar className="h-4 w-4" />
+                    {when}
+                  </span>
+                )}
+                {item.location && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-4 w-4" />
+                    {item.location}
+                  </span>
+                )}
+              </div>
+              <p className="mt-4 max-w-3xl whitespace-pre-wrap text-sm leading-relaxed text-white/90">{item.body}</p>
+            </section>
+          );
+        })}
 
       <div className="space-y-4">
         {filteredItems.length === 0 && (

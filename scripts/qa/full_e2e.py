@@ -632,6 +632,11 @@ src = [x.get("title", "") for x in (ans.get("sources") or [])]
 record(any("giới nghiêm" in t for t in src), "Trả lời đúng nội quy giờ giới nghiêm", " | ".join(src) or "không có nguồn")
 ans2 = check("Trợ lý: câu hỏi ngoài nội quy", resident.call("POST", "/api/residence/assistant/rules", {"question": "Giá vé xe buýt đến trường bao nhiêu?"}), 200) or {}
 record(not ans2.get("sources"), "Không bịa câu trả lời khi nội quy không đề cập", (ans2.get("answer") or "")[:80])
+ans3 = check("Trợ lý: hỏi về thuốc lá điện tử", resident.call("POST", "/api/residence/assistant/rules", {"question": "Có được hút vape trong phòng không?"}), 200) or {}
+record(any("thuốc lá điện tử" in (x.get("title") or "") for x in ans3.get("sources") or []) and "Căn cứ:" in (ans3.get("answer") or ""),
+       "Nội quy mới có căn cứ pháp lý (NQ 173/2024/QH15…)", (ans3.get("answer") or "")[-140:].replace("\n", " "))
+ans4 = check("Trợ lý: câu hỏi học vụ", resident.call("POST", "/api/residence/assistant/rules", {"question": "Học phí học kỳ này bao nhiêu?"}), 200) or {}
+record(not ans4.get("sources") and "ngoài nội quy" in (ans4.get("answer") or ""), "Câu hỏi học phí được chỉ sang phòng phụ trách", (ans4.get("answer") or "")[:100])
 spaces = check("Danh sách mặt bằng kinh doanh", resident.call("GET", "/api/rental/spaces"), 200) or []
 record(len(spaces) >= 3, "Có 3 ki-ốt demo", f"{len(spaces)} mặt bằng")
 check("SV gọi API quản lý KTX bị chặn", resident.call("GET", "/api/admin/residence/dashboard"), 403)
@@ -687,6 +692,15 @@ if act:
     check("Chấm dứt hợp đồng thuê sớm", mgr.call("POST", f"/api/admin/rental/contracts/{act['id']}/terminate", {"endDate": (max(TODAY, start_c) + dt.timedelta(days=1)).isoformat()}), 200)
 n = check("Đăng thông báo", mgr.call("POST", "/api/admin/residence/notices", {"type": "announcement", "title": f"Lịch phun thuốc muỗi {RUN}", "body": "Phun thuốc muỗi toàn khu vào sáng thứ Bảy.", "audience": "residents"}), (200, 201)) or {}
 check("Lưu trữ thông báo", mgr.call("POST", f"/api/admin/residence/notices/{n.get('id')}/archive"), 200)
+# W12: sự kiện đặc biệt (School Fest) hiện banner toàn trang
+fev = check("Đăng sự kiện đặc biệt (banner)", mgr.call("POST", "/api/admin/residence/notices", {"type": "event", "title": f"School Fest QA {RUN}", "body": "Đêm hội sinh viên KTX, có sân khấu và chợ đồ cũ.", "audience": "all", "eventAt": (TODAY + dt.timedelta(days=5)).isoformat() + "T18:00", "location": "Sân khấu trung tâm", "isFeatured": True}), (200, 201)) or {}
+check("Sự kiện đặc biệt chỉ cho SV nội trú -> 422", mgr.call("POST", "/api/admin/residence/notices", {"type": "event", "title": f"Sự kiện riêng {RUN}", "body": "Chỉ cho SV nội trú.", "audience": "residents", "isFeatured": True}), 422)
+fe = check("Khách xem danh sách sự kiện đặc biệt (công khai)", guest.call("GET", "/api/residence/featured-events"), 200) or []
+mine_fe = next((e for e in fe if e.get("id") == fev.get("id")), None)
+record(mine_fe is not None and mine_fe.get("location") == "Sân khấu trung tâm" and str(mine_fe.get("eventAt") or "").endswith("18:00:00"),
+       "Sự kiện đặc biệt có thời gian, địa điểm; không lộ người đăng", json.dumps({k: (mine_fe or {}).get(k) for k in ("title", "eventAt", "location")}, ensure_ascii=False) + f" · authorName={'authorName' in (mine_fe or {})}")
+record(mine_fe is not None and "authorName" not in mine_fe, "API công khai không trả thông tin người đăng", str(sorted((mine_fe or {}).keys())))
+check("Gỡ sự kiện QA", mgr.call("POST", f"/api/admin/residence/notices/{fev.get('id')}/archive"), 200)
 inv_k = check("Kho phòng – giường", mgr.call("GET", "/api/admin/residence/inventory"), 200)
 mcts = items(check("Danh sách hợp đồng lưu trú", mgr.call("GET", "/api/admin/residence/contracts"), 200))
 endc = next((c for c in mcts if c.get("status") == "active" and c.get("userId") not in (buyer_id,)), None)

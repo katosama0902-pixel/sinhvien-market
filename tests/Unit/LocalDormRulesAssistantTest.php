@@ -101,4 +101,32 @@ class LocalDormRulesAssistantTest extends TestCase
 
         self::assertSame([], $answer['sources']);
     }
+
+    public function test_academic_questions_are_handed_to_the_right_office(): void
+    {
+        $notices = $this->createMock(ResidenceNotice::class);
+        $notices->expects(self::never())->method('activeRulesForAssistant');
+
+        $answer = (new LocalDormRulesAssistant($notices))->answer('Học phí học kỳ này đóng bao nhiêu?', 5);
+
+        self::assertSame([], $answer['sources']);
+        self::assertStringContainsString('ngoài nội quy KTX', $answer['answer']);
+        self::assertStringContainsString('Tài chính', $answer['answer']);
+    }
+
+    public function test_new_topics_are_found_through_everyday_words(): void
+    {
+        $notices = $this->createMock(ResidenceNotice::class);
+        $notices->method('activeRulesForAssistant')->willReturn([
+            ['id' => 7, 'title' => 'Hút thuốc lá và thuốc lá điện tử', 'body' => 'Cấm sử dụng thuốc lá điện tử, thuốc lá nung nóng. Căn cứ: Nghị quyết 173/2024/QH15.'],
+            ['id' => 8, 'title' => 'Đăng ký tạm trú và vắng mặt', 'body' => 'Vắng mặt khỏi KTX quá 1 ngày phải báo Ban quản lý. Căn cứ: Luật Cư trú 2020.'],
+            ['id' => 9, 'title' => 'Gửi xe', 'body' => 'Gửi một xe máy hoặc xe đạp tại bãi xe bằng thẻ cư trú.'],
+        ]);
+        $assistant = new LocalDormRulesAssistant($notices);
+
+        $vape = $assistant->answer('Có được hút vape trong phòng không?', null);
+        self::assertSame(7, $vape['sources'][0]['id']);
+        self::assertStringContainsString('Căn cứ: Nghị quyết 173/2024/QH15', $vape['answer']);
+        self::assertSame(8, $assistant->answer('Về quê 3 ngày có cần báo không?', null)['sources'][0]['id']);
+    }
 }

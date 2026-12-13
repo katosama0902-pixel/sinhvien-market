@@ -15,12 +15,15 @@ namespace App\Services\Matching;
 class GeminiEmbeddingService
 {
     private const ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models/%s:embedContent';
+    private const CALL_TIMEOUT_SECONDS = 15;
 
     private string $model;
     private int $dimensions;
     /** @var list<string> */
     private array $keys;
     private ?string $lastError = null;
+    /** microtime(true) after which no new call is started (one budget per user request). */
+    private ?float $deadline = null;
 
     public function __construct()
     {
@@ -43,6 +46,17 @@ class GeminiEmbeddingService
     public function lastError(): ?string
     {
         return $this->lastError;
+    }
+
+    /**
+     * Bounds every following call by one shared deadline, so a slow or overloaded Gemini
+     * can never push a request the user is waiting on past PHP's max_execution_time
+     * (a search embeds the query and up to INDEX_BUDGET_PER_SEARCH listings).
+     * Calls made after the deadline return null with lastError() 'time_budget'.
+     */
+    public function setDeadline(?float $deadline): void
+    {
+        $this->deadline = $deadline;
     }
 
     /** @param string $taskType RETRIEVAL_QUERY for buyer text, RETRIEVAL_DOCUMENT for listings */
@@ -71,14 +85,22 @@ class GeminiEmbeddingService
         $body = json_encode($payload, JSON_THROW_ON_ERROR);
 
         foreach ($this->keys as $key) {
+            $timeout = self::CALL_TIMEOUT_SECONDS;
+            if ($this->deadline !== null) {
+                $timeout = min($timeout, (int)floor($this->deadline - microtime(true)));
+                if ($timeout < 2) {
+                    $this->lastError = 'time_budget';
+                    return null;
+                }
+            }
             $ch = curl_init(sprintf(self::ENDPOINT, rawurlencode($this->model)));
             curl_setopt_array($ch, [
                 CURLOPT_RETURNTRANSFER => true,
                 CURLOPT_POST => true,
                 CURLOPT_POSTFIELDS => $body,
                 CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'x-goog-api-key: ' . $key],
-                CURLOPT_CONNECTTIMEOUT => 5,
-                CURLOPT_TIMEOUT => 15,
+                CURLOPT_CONNECTTIMEOUT => min(5, $timeout),
+                CURLOPT_TIMEOUT => $timeout,
                 CURLOPT_SSL_VERIFYPEER => true,
             ]);
             $response = curl_exec($ch);

@@ -110,6 +110,7 @@ export const FALLBACK_REASON_LABEL: Record<string, string> = {
   rate_limited: "AI đang quá tải",
   network: "không kết nối được tới dịch vụ AI",
   api_error: "dịch vụ AI đang báo lỗi",
+  time_budget: "dịch vụ AI phản hồi quá chậm",
 };
 
 export const WARNING_LABEL: Record<string, string> = {

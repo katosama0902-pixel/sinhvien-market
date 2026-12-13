@@ -17,6 +17,12 @@ class SmartSearchService
 {
     /** Max listings embedded during one search (bounds latency and API quota). */
     public const INDEX_BUDGET_PER_SEARCH = 25;
+    /**
+     * Seconds of Gemini time one search may spend (query + lazy indexing), well under
+     * PHP's 30 s max_execution_time. Past it the search answers with what it has:
+     * keyword fallback when the query itself was not embedded, else 'partial_index'.
+     */
+    public const GEMINI_BUDGET_SECONDS = 18;
     /** Threshold of the B1 keyword baseline in the prototype experiment. */
     private const KEYWORD_MIN_SEMANTIC = 0.28;
 
@@ -33,6 +39,7 @@ class SmartSearchService
     public function search(array $request, ?int $excludeUserId = null, int $limit = 20): array
     {
         $t0 = microtime(true);
+        $this->gemini->setDeadline($t0 + self::GEMINI_BUDGET_SECONDS);
         $candidates = $this->model->smartCandidates($excludeUserId);
         $warnings = [];
         $mode = 'semantic';
@@ -142,6 +149,7 @@ class SmartSearchService
      */
     public function compare(string $query, int $limit = 10): array
     {
+        $this->gemini->setDeadline(microtime(true) + self::GEMINI_BUDGET_SECONDS);
         $candidates = $this->model->smartCandidates(null, 1000);
         $titles = [];
         foreach ($candidates as $c) {

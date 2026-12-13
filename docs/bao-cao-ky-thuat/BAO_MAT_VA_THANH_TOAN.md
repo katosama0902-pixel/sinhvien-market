@@ -170,7 +170,7 @@ Thông tin này chỉ hiện cho người mua của đơn chuyển khoản tươ
 | `tests/Unit/PaymentWebhookProcessorTest.php` | Sai chữ ký bị chặn trước khi đọc DB; chỉ đánh dấu đã trả một lần; callback trùng được bỏ qua |
 | `scripts/qa/full_e2e.py`, mục K + R | Phân quyền admin, thiếu CSRF, kênh realtime, SQL injection, XSS, dò mật khẩu (429), API công khai không lộ mật khẩu/OTP/email; hồi quy BUG-02 (giữ chỗ), BUG-09 (hủy đơn), BUG-22 (CSV), BUG-25 (ngân hàng) |
 
-Kết quả gần nhất: PHPUnit 181/181 (13/12); E2E API 446/446 và UI 62/62 (vòng 18, 12/12).
+Kết quả gần nhất (13/12): PHPUnit 186/186; E2E API 452/452 và UI 63/63 (vòng 20, sau khi thêm bản đồ "Gần tôi" và giới hạn thời gian gọi Gemini).
 
 ## 8. Hạn chế còn lại và hướng cải thiện
 

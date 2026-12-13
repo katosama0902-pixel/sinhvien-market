@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import Link from "next/link";
-import { Building2, LoaderCircle, LocateFixed, MapPin, ShieldCheck, ShoppingBag } from "lucide-react";
+import { Building2, LoaderCircle, LocateFixed, MapPin, ShieldCheck, ShoppingBag, X } from "lucide-react";
+import { NearbyMap } from "@/components/campus/NearbyMap";
 import { FlowAlert, UserFlowApp, UserFlowLayout } from "@/components/flows/FlowFrame";
 import { MeetingPointList } from "@/components/flows/MeetingPoints";
 import { useMainShell } from "@/components/layout/MainShell";
@@ -22,6 +23,8 @@ function NearbyContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [needsLocation, setNeedsLocation] = useState(false);
+  // Building picked on the map: the list then shows only its listings.
+  const [buildingId, setBuildingId] = useState<number | null>(null);
   // Only the latest request may update the page: a slow answer for an older radius is dropped.
   const requestSeq = useRef(0);
   const radioRefs = useRef<Array<HTMLButtonElement | null>>([]);
@@ -33,7 +36,10 @@ function NearbyContent() {
     setNeedsLocation(false);
     try {
       const data = await getNearby(r, pos);
-      if (seq === requestSeq.current) setResult(data);
+      if (seq === requestSeq.current) {
+        setResult(data);
+        setBuildingId((id) => (id !== null && data.buildings.some((b) => b.id === id) ? id : null));
+      }
     } catch (cause) {
       if (seq !== requestSeq.current) return;
       if (cause instanceof ApiError && cause.code === "NO_LOCATION") setNeedsLocation(true);
@@ -63,6 +69,9 @@ function NearbyContent() {
     if (loadingUser || !user) return;
     void Promise.resolve().then(() => load(radius, position));
   }, [loadingUser, user, radius, position, load]);
+
+  const building = result?.buildings.find((b) => b.id === buildingId) ?? null;
+  const items = (result?.items ?? []).filter((item) => buildingId === null || item.buildingId === buildingId);
 
   async function locateMe() {
     try {
@@ -125,8 +134,40 @@ function NearbyContent() {
         </p>
       )}
 
+      {result && (
+        <section aria-label="Bản đồ quanh bạn" className="overflow-hidden rounded-2xl border border-border bg-surface">
+          <NearbyMap result={result} selectedBuildingId={buildingId} onSelectBuilding={setBuildingId} />
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-border px-4 py-2.5 text-xs text-muted">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-3 w-3 rounded-full border-2 border-white bg-blue-600 shadow" /> {result.origin.label}
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="rounded-full bg-violet-600 px-1.5 text-[10px] font-black text-white">12</span> Tòa KTX có đồ (số món)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" /> Điểm hẹn an toàn
+            </span>
+            <span className="ml-auto">Người bán chỉ hiện theo tòa, không hiện vị trí cá nhân.</span>
+          </div>
+        </section>
+      )}
+
       <div className="grid gap-6 lg:grid-cols-[1fr_340px]">
         <section aria-label="Món đồ trong bán kính">
+          {building && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 text-sm" data-testid="campus-building-filter">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/10 px-3 py-1 font-bold text-orange-700 dark:text-orange-300">
+                <Building2 className="h-4 w-4" /> {building.name}: {building.itemCount} món
+              </span>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1 text-xs font-bold text-primary hover:underline"
+                onClick={() => setBuildingId(null)}
+              >
+                <X className="h-3.5 w-3.5" /> Xem tất cả {result?.items.length} món
+              </button>
+            </div>
+          )}
           {loading ? (
             <div className="rounded-2xl border border-border bg-surface py-16 text-center text-muted">
               <LoaderCircle className="mx-auto mb-2 h-6 w-6 animate-spin" />
@@ -138,7 +179,7 @@ function NearbyContent() {
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {result?.items.map((item) => (
+              {items.map((item) => (
                 <Link
                   key={item.id}
                   href={`/products/${item.id}`}

@@ -365,9 +365,20 @@ record(nb.get("origin", {}).get("label") == "Tòa A" and nb.get("origin", {}).ge
 record(len(items_nb) > 0 and all(x["distanceKm"] <= 1 for x in items_nb), "Mọi món đều trong 1 km", f"{len(items_nb)} món, xa nhất {max([x['distanceKm'] for x in items_nb] or [0])} km")
 record(all(x["sellerId"] != buyer_id_pre for x in items_nb), "Không liệt kê tin của chính mình", "ok")
 record(all("lat" not in x and "lng" not in x for x in items_nb), "Không lộ tọa độ người bán", "ok")
+bl = nb.get("buildings") or []
+record(len(bl) >= 2 and sum(b["itemCount"] for b in bl) == len(items_nb) and all(isinstance(b["lat"], float) for b in bl),
+       "Bản đồ OSM: tòa KTX kèm tọa độ và số món (tổng = số món)", ", ".join(f"{b['name']}: {b['itemCount']}" for b in bl))
+record(bool(bl) and all(set(b) == {"id", "name", "lat", "lng", "itemCount", "distanceKm", "walkMinutes"} for b in bl),
+       "Marker tòa không mang thông tin người bán", str(sorted(bl[0]) if bl else "-"))
+record(all(any(b["id"] == x["buildingId"] for b in bl) for x in items_nb), "Mỗi món thuộc một marker tòa (lọc theo tòa được)", "ok")
+mpts = nb.get("mapPoints") or []
+record(len(mpts) >= 3 and all(isinstance(m["lat"], float) and m["buyerKm"] <= 1 for m in mpts),
+       "Bản đồ: điểm hẹn trong bán kính kèm tọa độ", f"{len(mpts)} điểm")
+record(isinstance(nb.get("origin", {}).get("lat"), float), "Bản đồ: có tâm là tòa của người mua", str(nb.get("origin")))
 record(any(x["buildingName"] == "Tòa B" for x in items_nb), "Thấy cả người bán Tòa B (~0.3 km)", ",".join(sorted({x['buildingName'] for x in items_nb})))
 far = check("Vị trí hiện tại cách khu KTX ~2.8 km, bán kính 2 km", buyer.call("GET", "/api/marketplace/nearby?radiusKm=2&lat=10.875&lng=106.78"), 200) or {}
 record(far.get("origin", {}).get("source") == "device" and len(far.get("items") or []) == 0, "Ngoài bán kính thì không có món nào", f"{len(far.get('items') or [])} món")
+record(far.get("origin", {}).get("lat") == 10.875 and far.get("buildings") == [], "Vị trí thiết bị chỉ trả lại cho chính người dùng (làm tròn); không món thì không có marker tòa", str(far.get("origin")))
 far5 = check("Nới bán kính lên 5 km", buyer.call("GET", "/api/marketplace/nearby?radiusKm=5&lat=10.875&lng=106.78"), 200) or {}
 record(len(far5.get("items") or []) > 0, "Nới bán kính thì thấy món", f"{len(far5.get('items') or [])} món")
 outsider = Client("outsider")

@@ -79,6 +79,33 @@ final class CampusGeo
     }
 
     /**
+     * Map markers for the listings found by within(): one per dorm building (a public place),
+     * with how many listings it holds and its rounded distance. Sellers themselves are never
+     * placed on the map.
+     * @param list<array<string,mixed>> $found rows of within() carrying building_id, building_name, lat, lng
+     * @return list<array{id:int, name:string, lat:float, lng:float, itemCount:int, distanceKm:float, walkMinutes:int}>
+     */
+    public static function buildingMarkers(array $found): array
+    {
+        $out = [];
+        foreach ($found as $row) {
+            $id = (int)$row['building_id'];
+            if (!isset($out[$id])) {
+                $out[$id] = [
+                    'id' => $id, 'name' => (string)$row['building_name'],
+                    'lat' => round((float)$row['lat'], 6), 'lng' => round((float)$row['lng'], 6),
+                    'itemCount' => 0, 'distanceKm' => self::displayKm((float)$row['distanceKm']),
+                    'walkMinutes' => self::walkMinutes((float)$row['distanceKm']),
+                ];
+            }
+            $out[$id]['itemCount']++;
+        }
+        $out = array_values($out);
+        usort($out, fn ($a, $b) => $a['distanceKm'] <=> $b['distanceKm']);
+        return $out;
+    }
+
+    /**
      * Safe meeting points for two people (or one, when the other side has no location).
      * Score (lower is better) = farther side's distance + fairness penalty − safety bonus.
      * Closed points are kept last and marked, so a late-evening search still shows options.
@@ -116,6 +143,8 @@ final class CampusGeo
             }
             $out[] = [
                 'id' => $p['id'], 'name' => $p['name'], 'kind' => $p['kind'], 'note' => $p['note'] ?? null,
+                // Meeting points are public campus places: their position is shown on the map.
+                'lat' => round((float)$p['lat'], 6), 'lng' => round((float)$p['lng'], 6),
                 'hasCamera' => (bool)$p['hasCamera'], 'hasGuard' => (bool)$p['hasGuard'],
                 'openNow' => $s['open'],
                 'openHours' => ($p['openTime'] ?? null) && ($p['closeTime'] ?? null)

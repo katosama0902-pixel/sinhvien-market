@@ -434,6 +434,30 @@ const shot = (page, name) => page.screenshot({ path: path.join(SHOTS, name + ".p
     if (!badge) throw new Error("không thấy khoảng cách trên thẻ");
     return `${n1} món trong 2 km; món đầu ~${badge[1]} km`;
   });
+  await step("Bản đồ OpenStreetMap: tòa KTX có đồ + điểm hẹn, bấm tòa để lọc, có chỉ đường đi bộ", async () => {
+    await bp.getByTestId("campus-map").locator(".leaflet-marker-icon").first().waitFor({ timeout: 20000 });
+    const near = (await (await buyerCtx.request.get(BASE + "/api/marketplace/nearby?radiusKm=1")).json()).data;
+    const nb = await bp.locator("[data-testid^='map-building-']:not([data-testid*='popup'])").count();
+    const np = await bp.locator("[data-testid^='map-point-']:not([data-testid*='popup'])").count();
+    if (nb !== near.buildings.length || np !== near.mapPoints.length) {
+      throw new Error(`marker tòa ${nb}/${near.buildings.length}, điểm hẹn ${np}/${near.mapPoints.length}`);
+    }
+    const target = near.buildings[near.buildings.length - 1];
+    await bp.getByTestId(`map-building-${target.id}`).click();
+    await bp.getByTestId(`map-building-popup-${target.id}`).getByRole("button").click();
+    await bp.getByTestId("campus-building-filter").waitFor();
+    const shown = await bp.locator("a[data-testid^='nearby-']").count();
+    if (shown !== target.itemCount) throw new Error(`lọc ${target.name}: ${shown} thẻ, cần ${target.itemCount}`);
+    const pt = near.mapPoints[0];
+    await bp.getByTestId(`map-point-${pt.id}`).click();
+    const href = await bp.getByTestId(`map-point-popup-${pt.id}`).getByRole("link").getAttribute("href");
+    if (!/^https:\/\/www\.google\.com\/maps\/dir\/\?api=1&destination=[\d.]+%2C[\d.]+&travelmode=walking$/.test(href ?? "")) {
+      throw new Error("link chỉ đường sai: " + href);
+    }
+    await shot(bp, "26b-ban-do-gan-toi");
+    await bp.getByRole("button", { name: /Xem tất cả/ }).click();
+    return `${nb} tòa, ${np} điểm hẹn; lọc ${target.name}: ${shown} món; chỉ đường đi bộ OK`;
+  });
   await step("Dùng vị trí hiện tại ở xa (~2.8 km) -> không có món trong 1 km", async () => {
     await buyerCtx.grantPermissions(["geolocation"], { origin: BASE });
     await buyerCtx.setGeolocation({ latitude: 10.875, longitude: 106.78 });

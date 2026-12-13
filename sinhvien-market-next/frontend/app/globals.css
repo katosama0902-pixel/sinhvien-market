@@ -170,3 +170,77 @@ select:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* "Gần tôi" – bản đồ OpenStreetMap (components/campus/NearbyMap.tsx) */
+.svm-map {
+  z-index: 0; /* Leaflet panes must stay below the sticky header and menus */
+  background: var(--color-surface-2);
+}
+.svm-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border: 2px solid #fff;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 0.35);
+  color: #fff;
+  font: 800 13px/1 system-ui, sans-serif;
+}
+.svm-pin-building {
+  height: 30px;
+  min-width: 46px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: #7c3aed;
+}
+.svm-pin-building.is-selected {
+  background: #f97316;
+  transform: scale(1.12);
+}
+.svm-pin-point {
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  background: #059669;
+}
+.svm-pin-point.is-suggested {
+  outline: 3px solid rgb(5 150 105 / 0.35);
+}
+.svm-pin-point.is-closed {
+  background: #94a3b8;
+}
+.svm-map-popup {
+  min-width: 190px;
+  font: 13px/1.45 system-ui, sans-serif;
+  color: #0f172a;
+}
+.leaflet-popup-content .svm-map-popup p {
+  margin: 4px 0 0; /* Leaflet's own popup paragraphs have 1.3em margins */
+}
+.svm-map-safety {
+  color: #047857;
+  font-weight: 700;
+}
+.svm-map-note {
+  color: #475569;
+}
+.svm-map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+}
+.svm-map-button {
+  border-radius: 999px;
+  background: #2563eb;
+  padding: 4px 10px;
+  color: #fff;
+  font-weight: 700;
+}
+.svm-map-link {
+  display: inline-block;
+  margin-top: 6px;
+  color: #047857 !important;
+  font-weight: 700;
+}

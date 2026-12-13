@@ -21,7 +21,8 @@ use Core\ApiController;
  * Positions: a seller is located by the dorm building of their active bed allocation; a buyer
  * by their own building, or by the device position they choose to send (used for this request
  * only, never stored). Responses carry building names and rounded distances, never coordinates
- * of people.
+ * of people: the map of "Gần tôi" shows dorm buildings (with how many listings each holds) and
+ * meeting points, which are public campus places, to signed-in users only.
  */
 class CampusLocationApiController extends ApiController
 {
@@ -47,19 +48,30 @@ class CampusLocationApiController extends ApiController
             array_values(array_filter($locations->listingsWithSellerLocation(), fn (array $r) => (int)$r['user_id'] !== (int)$user['id'])));
         $found = CampusGeo::within($origin['lat'], $origin['lng'], $items, $radius);
         $now = self::localTime();
+        $from = ['lat' => $origin['lat'], 'lng' => $origin['lng']];
+        $points = $locations->meetingPoints();
         $this->success([
-            'origin' => ['source' => $origin['source'], 'label' => $origin['label']],
+            // The map is centred on the origin: the user's own building, or the device position
+            // they just sent (echoed back to them only, rounded to ~10 m).
+            'origin' => ['source' => $origin['source'], 'label' => $origin['label'],
+                'lat' => round($origin['lat'], 4), 'lng' => round($origin['lng'], 4)],
             'radiusKm' => $radius,
+            'buildings' => CampusGeo::buildingMarkers($found),
             'items' => array_map(fn (array $r): array => [
                 'id' => (int)$r['id'], 'title' => (string)$r['title'], 'type' => (string)$r['type'],
                 'price' => $r['price'] === null ? null : (int)$r['price'], 'condition' => (string)$r['condition'],
                 'categoryName' => (string)($r['category_name'] ?? ''), 'sellerId' => (int)$r['user_id'],
                 'sellerName' => (string)$r['seller_name'], 'sellerVerified' => (bool)$r['seller_verified'],
                 'imageUrl' => !empty($r['image']) ? '/products/image?id=' . (int)$r['id'] : null,
-                'createdAt' => $r['created_at'], 'buildingName' => (string)$r['building_name'],
+                'createdAt' => $r['created_at'], 'buildingId' => (int)$r['building_id'], 'buildingName' => (string)$r['building_name'],
                 'distanceKm' => $r['displayKm'], 'walkMinutes' => CampusGeo::walkMinutes($r['distanceKm']),
             ], $found),
-            'meetingPoints' => CampusGeo::suggest(['lat' => $origin['lat'], 'lng' => $origin['lng']], null, $locations->meetingPoints(), $now),
+            'meetingPoints' => CampusGeo::suggest($from, null, $points, $now),
+            // Every active point inside the radius, for the map (best first, closed ones last).
+            'mapPoints' => array_values(array_filter(
+                CampusGeo::suggest($from, null, $points, $now, count($points)),
+                fn (array $p): bool => $p['buyerKm'] <= $radius
+            )),
         ]);
     }
 

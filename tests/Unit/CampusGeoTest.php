@@ -80,4 +80,29 @@ final class CampusGeoTest extends TestCase
         self::assertFalse(CampusGeo::suggest($me, null, $points, '23:00')[2]['openNow']);
         self::assertNull(CampusGeo::suggest($me, null, $points, '23:00')[0]['sellerKm']);
     }
+
+    public function test_suggestions_carry_the_public_position_of_the_meeting_point(): void
+    {
+        $best = CampusGeo::suggest(['lat' => 10.85, 'lng' => 106.78], null, [$this->point(7, 10.8512345678, 106.7801234567)], '12:00')[0];
+
+        self::assertSame(10.851235, $best['lat']);
+        self::assertSame(106.780123, $best['lng']);
+    }
+
+    public function test_building_markers_group_listings_and_never_carry_seller_data(): void
+    {
+        $row = fn (int $id, int $building, string $name, float $lat, float $km): array => [
+            'id' => $id, 'user_id' => 100 + $id, 'seller_name' => "Người bán {$id}", 'building_id' => $building,
+            'building_name' => $name, 'lat' => $lat, 'lng' => 106.78, 'distanceKm' => $km,
+        ];
+        $found = [$row(1, 2, 'Tòa B', 10.849, 0.31), $row(2, 1, 'Tòa A', 10.851, 0.0), $row(3, 2, 'Tòa B', 10.849, 0.31)];
+
+        $markers = CampusGeo::buildingMarkers($found);
+
+        self::assertSame(['Tòa A', 'Tòa B'], array_column($markers, 'name'), 'nearest building first');
+        self::assertSame([1, 2], array_column($markers, 'itemCount'));
+        self::assertSame(0.1, $markers[0]['distanceKm'], 'rounded, never 0');
+        self::assertSame(['id', 'name', 'lat', 'lng', 'itemCount', 'distanceKm', 'walkMinutes'], array_keys($markers[1]));
+        self::assertSame([], CampusGeo::buildingMarkers([]));
+    }
 }

@@ -1,12 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { Camera, Clock3, LoaderCircle, LocateFixed, MapPin, MessageCircle, ShieldCheck } from "lucide-react";
+import { Camera, Clock3, LoaderCircle, LocateFixed, MapPin, MessageCircle, Navigation, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import {
   currentPosition,
   getMeetingSuggestions,
   MEETING_POINT_KIND_VI,
+  walkingDirectionsUrl,
   type Coordinates,
   type MeetingSuggestion,
 } from "@/lib/api/campus";
@@ -64,16 +65,28 @@ export function MeetingPointList({
             )}
           </p>
           {p.note && <p className="mt-1 text-xs text-muted">{p.note}</p>}
-          {onPick && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => onPick(p)}
-              className="mt-2 inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline disabled:cursor-wait disabled:opacity-60"
-            >
-              <MessageCircle className="h-3.5 w-3.5" /> Hẹn ở đây
-            </button>
-          )}
+          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+            {onPick && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onPick(p)}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-primary hover:underline disabled:cursor-wait disabled:opacity-60"
+              >
+                <MessageCircle className="h-3.5 w-3.5" /> Hẹn ở đây
+              </button>
+            )}
+            {Number.isFinite(p.lat) && Number.isFinite(p.lng) && (
+              <a
+                href={walkingDirectionsUrl(p.lat, p.lng)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 hover:underline dark:text-emerald-300"
+              >
+                <Navigation className="h-3.5 w-3.5" /> Chỉ đường đi bộ
+              </a>
+            )}
+          </div>
         </li>
       ))}
     </ul>

@@ -40,7 +40,7 @@ class CampusLocation extends Model
         return $this->query(
             "SELECT p.id, p.title, p.type, p.price, p.condition, p.image, p.created_at, p.user_id,
                     c.name AS category_name, u.name AS seller_name, u.is_student_verified AS seller_verified,
-                    b.name AS building_name, b.latitude AS lat, b.longitude AS lng
+                    b.id AS building_id, b.name AS building_name, b.latitude AS lat, b.longitude AS lng
              FROM products p
              JOIN users u ON u.id = p.user_id
              LEFT JOIN categories c ON c.id = p.category_id

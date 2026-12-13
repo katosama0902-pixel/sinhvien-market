@@ -26,6 +26,9 @@ export interface MeetingSuggestion {
   hasGuard: boolean;
   openNow: boolean;
   openHours: string;
+  /** Public campus place: shown on the "Gần tôi" map with a walking-directions link. */
+  lat: number;
+  lng: number;
   buyerKm: number | null;
   buyerWalkMin: number | null;
   sellerKm: number | null;
@@ -45,16 +48,41 @@ export interface NearbyItem {
   sellerVerified: boolean;
   imageUrl: string | null;
   createdAt: string;
+  buildingId: number;
   buildingName: string;
   distanceKm: number;
   walkMinutes: number;
 }
 
+/** A dorm building on the map with how many listings it holds (sellers are never placed). */
+export interface NearbyBuilding {
+  id: number;
+  name: string;
+  lat: number;
+  lng: number;
+  itemCount: number;
+  distanceKm: number;
+  walkMinutes: number;
+}
+
 export interface NearbyResult {
-  origin: { source: "building" | "device"; label: string };
+  origin: { source: "building" | "device"; label: string; lat: number; lng: number };
   radiusKm: number;
+  buildings: NearbyBuilding[];
   items: NearbyItem[];
+  /** The 3 best points (side list). */
   meetingPoints: MeetingSuggestion[];
+  /** Every active point inside the radius (map). */
+  mapPoints: MeetingSuggestion[];
+}
+
+/**
+ * Walking directions in Google Maps. Only the destination (a public place) is sent; the
+ * starting point is left to the user's own Maps app, so their position never goes in a URL.
+ */
+export function walkingDirectionsUrl(lat: number, lng: number): string {
+  const qs = new URLSearchParams({ api: "1", destination: `${lat.toFixed(6)},${lng.toFixed(6)}`, travelmode: "walking" });
+  return `https://www.google.com/maps/dir/?${qs.toString()}`;
 }
 
 export interface AdminMeetingPoint {

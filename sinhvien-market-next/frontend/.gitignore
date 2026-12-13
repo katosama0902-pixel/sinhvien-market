@@ -50,3 +50,6 @@ next-env.d.ts
 
 # vitest json reporter output
 .vitest/
+
+# Android app builds (mobile/README.md): served from /downloads, never committed
+/public/downloads/*.apk

@@ -937,6 +937,15 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                       Đăng ký tài khoản
                     </Link>
                   </li>
+                  <li>
+                    <Link
+                      href="/app"
+                      data-testid="footer-app-link"
+                      className="text-slate-600 transition hover:text-blue-600 dark:text-slate-400 dark:hover:text-white"
+                    >
+                      Tải ứng dụng Android
+                    </Link>
+                  </li>
                 </ul>
               </div>
             </div>

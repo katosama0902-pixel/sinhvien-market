@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  Smartphone,
   Tag,
 } from "lucide-react";
 import { MainShell, useMainShell } from "@/components/layout/MainShell";
@@ -467,6 +468,21 @@ function ProductDetailContent() {
               chế tạo đơn trao đổi riêng.
             </p>
           )}
+
+          {/* Phones: hand the listing to the Android app (deep link), or point to the download page. */}
+          <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs md:hidden">
+            <a
+              href={`svmarket://app/product/${product.id}`}
+              data-testid="open-in-app"
+              className="inline-flex items-center gap-1.5 font-bold text-primary"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              Mở trong ứng dụng
+            </a>
+            <Link href="/app" className="text-muted underline">
+              Chưa có ứng dụng?
+            </Link>
+          </p>
         </div>
       </article>
       {user && user.role === "student" && product.sellerId !== user.id && (

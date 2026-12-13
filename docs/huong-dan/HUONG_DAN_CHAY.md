@@ -129,12 +129,27 @@ php scripts/seed-demo-ktx.php --database=sinhvien_market --confirm=sinhvien_mark
 # Cần đã chạy scripts/migrate.php (migration 20261203_campus_meeting_points.sql).
 Get-Content .\database\demo\meeting-points.sql -Raw | mysql -u root sinhvien_market
 
-# Tạo vector Gemini cho mọi sản phẩm đang bán (cần GEMINI_API_KEY)
+# Tạo vector Gemini cho mọi sản phẩm đang bán (cần GEMINI_API_KEY).
+# Chạy lại sau sync-test-marketplace.php: ảnh/tin mới chưa có vector thì tìm kiếm AI chỉ
+# kịp phân tích một phần và kiểm tra "ảnh trùng tin người khác" không so được với các ảnh đó.
 php scripts/index-marketplace-embeddings.php
 ```
 
 Admin cũng tạo được vector trên giao diện: *So sánh mô hình AI → Cập nhật vector sản phẩm*.
-Tin mới được tạo vector ngay khi được duyệt.
+Tin mới được tạo vector ngay khi được duyệt. Một lượt tìm kiếm chỉ dùng tối đa 18 giây cho Gemini
+(`SmartSearchService::GEMINI_BUDGET_SECONDS`); quá thời gian đó thì trả kết quả đang có
+(hoặc chuyển sang tìm theo từ khóa) thay vì lỗi 500.
+
+**Bản đồ "Gần tôi"** (`/nearby`) dùng Leaflet + nền bản đồ OpenStreetMap: không cần khóa API nhưng máy
+phải có Internet để tải ô bản đồ (nếu không, trang vẫn hiện danh sách món và báo không tải được bản đồ).
+Tọa độ tòa KTX và điểm hẹn lấy từ `meeting-points.sql` ở trên.
+
+## 5b. Ứng dụng Android (Flutter)
+
+Thư mục [`mobile/`](../../mobile/README.md): app dùng chung tài khoản và API với website (gọi qua địa chỉ
+website, mặc định `http://10.0.2.2:3000` cho máy ảo Android). Cách chạy, build APK, đổi địa chỉ máy chủ và
+deep link `svmarket://app/product/<id>`: xem `mobile/README.md`. Chép APK vào
+`sinhvien-market-next/frontend/public/downloads/sinhvienmarket.apk` để trang `/app` của website cho tải.
 
 ## 6. Kiểm thử
 
@@ -163,3 +178,5 @@ Benchmark AI: xem [`database/demo/marketplace/README.md`](../../database/demo/ma
 | Bot không tự trả lời tin nhắn | Model chat bị đóng hoặc quá tải; xem log PHP dòng `Google AI API Error (model)` rồi đổi `GEMINI_CHAT_MODEL` |
 | Chat không tức thời; log PHP có `Pusher trigger failed: HTTP 400` | Thông tin Pusher sai cụm hoặc app đã bị xóa. Tạo app mới, điền lại 4 khóa `PUSHER_*` |
 | `tsc` báo `Cannot find name 'LayoutProps'` | Chưa chạy `npm run build` hoặc `npm run dev` lần nào (Next sinh kiểu khi chạy) |
+| Build APK báo `Could not find or load main class org.gradle.wrapper.GradleWrapperMain` | Đường dẫn thư mục có dấu tiếng Việt; chép `mobile/` sang đường dẫn không dấu rồi build (xem `mobile/README.md`) |
+| App Android báo không kết nối được máy chủ | Sai địa chỉ ở *Tôi → Cài đặt máy chủ*; điện thoại thật cần IP LAN của máy tính và `next start -H 0.0.0.0` |

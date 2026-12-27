@@ -128,7 +128,7 @@ class PriceAdviceApiController extends ApiController
                 // Step 1: look at the photo before any number is given.
                 $scan = MarketPriceResearch::scanImage($imageBytes, (string)$imageMime, $title);
                 if ($scan === null) {
-                    $notes[] = 'Chúng tôi chưa quét được ảnh lúc này; giá tính theo tình trạng bạn chọn.';
+                    $notes[] = self::scanFailedNote(\App\Services\GoogleAiService::$lastFailure);
                 } elseif (!$scan['matchesTitle'] && $scan['confidence'] !== 'low') {
                     // A photo of something else says nothing about this item's condition.
                     $steps['scan'] = 'mismatch';
@@ -172,6 +172,21 @@ class PriceAdviceApiController extends ApiController
         }
         $notes[] = 'Bạn đã dùng hết lượt quét ảnh / tra giá thị trường (8 lần mỗi 10 phút); lần này chỉ dùng dữ liệu trong sàn.';
         return false;
+    }
+
+    /**
+     * Tells the seller why the photo was not checked, so "retry in a minute" is not mistaken
+     * for "the photo is bad". $failure comes from GoogleAiService::$lastFailure; a scan that
+     * got an answer it could not read (no item named) counts as unreadable.
+     */
+    public static function scanFailedNote(?string $failure): string
+    {
+        $tail = ' Lần này giá tính theo tình trạng bạn chọn.';
+        return match ($failure) {
+            'quota' => 'Ảnh đã được gửi đi nhưng AI quét ảnh đang hết lượt miễn phí trong lúc này, bạn bấm gợi ý lại sau khoảng 1 phút.' . $tail,
+            'timeout', 'busy' => 'Ảnh đã được gửi đi nhưng AI quét ảnh đang quá tải và chưa trả lời kịp, bạn bấm gợi ý lại sau ít phút.' . $tail,
+            default => 'AI đã xem ảnh nhưng không nhận ra món đồ trong ảnh; hãy chụp rõ món đồ, đủ sáng rồi thử lại.' . $tail,
+        };
     }
 
     /** What to look up on the web: the seller's title, made more precise by brand/model seen in the photo. */

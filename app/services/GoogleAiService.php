@@ -11,7 +11,16 @@ class GoogleAiService
      * closed to keys created after its retirement). Override with
      * GEMINI_CHAT_MODEL=model-a,model-b in .env.
      */
-    private const DEFAULT_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'];
+    private const DEFAULT_MODELS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
+    /** Share of the remaining budget one model may use while other models are still waiting (27/12: one hung model took all 25 s). */
+    private const FIRST_TRY_SHARE = 0.6;
+
+    /**
+     * Why the last firstAnswer() call got no answer: 'quota' (429 / quota exceeded on every
+     * model tried), 'timeout', 'busy' (503 / other API error) or null when it succeeded.
+     * Lets callers tell the user whether to retry in a minute.
+     */
+    public static ?string $lastFailure = null;
     public const NO_KEY_MESSAGE = 'Xin lỗi, hiện tại Trợ lý AI đang không thể kết nối với máy chủ.';
     public const BUSY_MESSAGE = 'Xin lỗi, hiện tại Trợ lý AI đang bận một chút, cậu vui lòng đợi chủ shop phản hồi nha!';
 
@@ -140,22 +149,50 @@ class GoogleAiService
     private static function firstAnswer(array $parts, string $apiKey, int $budgetSeconds, float $temperature): ?string
     {
         $deadline = microtime(true) + max(1, $budgetSeconds);
-        foreach (self::models() as $model) {
+        $models = self::models();
+        $reasons = [];
+        foreach ($models as $i => $model) {
             $left = (int)floor($deadline - microtime(true));
             if ($left < 3) {
                 break; // not enough time left for a useful answer
             }
-            $answer = self::request($model, $parts, $apiKey, $left, $temperature);
+            $reason = null;
+            $answer = self::request($model, $parts, $apiKey, self::attemptSeconds($left, $i < count($models) - 1), $temperature, $reason);
             if ($answer !== null) {
+                self::$lastFailure = null;
                 return $answer;
             }
+            $reasons[] = $reason;
         }
+        self::$lastFailure = self::summarizeFailure($reasons);
         return null;
     }
 
-    /** @param list<array<string, mixed>> $parts */
-    private static function request(string $model, array $parts, string $apiKey, int $timeoutSeconds, float $temperature): ?string
+    /** Seconds one model may use: a slow model must leave the next one a real chance. */
+    public static function attemptSeconds(int $left, bool $moreModelsWaiting): int
     {
+        if (!$moreModelsWaiting) {
+            return $left;
+        }
+        return max(3, min($left, (int)floor($left * self::FIRST_TRY_SHARE)));
+    }
+
+    /** @param list<?string> $reasons one entry per model tried */
+    public static function summarizeFailure(array $reasons): string
+    {
+        if ($reasons !== [] && count(array_filter($reasons, fn ($r) => $r === 'quota')) === count($reasons)) {
+            return 'quota';
+        }
+        if (in_array('timeout', $reasons, true)) {
+            return 'timeout';
+        }
+        return 'busy';
+    }
+
+    /** @param list<array<string, mixed>> $parts */
+    private static function request(string $model, array $parts, string $apiKey, int $timeoutSeconds, float $temperature, ?string &$reason = null): ?string
+    {
+        $reason = 'busy';
         $generation = [
             // Chat: 0.7 để AI nói chuyện giống người thật; phân loại/kiểm duyệt: thấp.
             'temperature' => $temperature,
@@ -190,6 +227,9 @@ class GoogleAiService
 
         if ($error) {
             error_log("Google AI Connection Error ($model): " . $error);
+            if (stripos($error, 'timed out') !== false) {
+                $reason = 'timeout';
+            }
             return null;
         }
 
@@ -200,6 +240,10 @@ class GoogleAiService
         if (isset($data['error']['message'])) {
             // Log lỗi API (như hết tiền/hết lượt) để dev kiểm tra
             error_log("Google AI API Error ($model): " . $data['error']['message']);
+            $status = (string)($data['error']['status'] ?? '');
+            if ((int)($data['error']['code'] ?? 0) === 429 || $status === 'RESOURCE_EXHAUSTED' || stripos($data['error']['message'], 'quota') !== false) {
+                $reason = 'quota';
+            }
         }
         return null;
     }

@@ -236,6 +236,8 @@ $router->post('api/marketplace/requests/{id}/matches', 'BuyerRequestApi', 'match
 // Smart (semantic) product search — one search box; text for guests, image needs login.
 $router->post('api/marketplace/smart-search', 'SmartSearchApi', 'search');
 $router->post('api/marketplace/price-advice', 'PriceAdviceApi', 'advise');
+// "Trợ lý tìm đồ" chatbox: search in plain words, budget-aware suggestions; public, rate limited.
+$router->post('api/assistant/shop', 'ShoppingAssistantApi', 'ask');
 $router->get('api/marketplace/meeting-points', 'CampusLocationApi', 'meetingPoints');
 $router->get('api/marketplace/nearby', 'CampusLocationApi', 'nearby');
 $router->post('api/marketplace/meeting-suggestions', 'CampusLocationApi', 'suggestions');

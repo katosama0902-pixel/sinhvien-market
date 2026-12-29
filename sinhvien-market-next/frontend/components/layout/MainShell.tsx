@@ -44,6 +44,7 @@ import { UserAvatar } from "@/components/ui/UserAvatar";
 import { MyResidenceChip, myResidenceLook } from "@/components/ui/ResidenceBadge";
 import { personalMenuGroups } from "@/components/layout/personalMenu";
 import { RulesAssistantFab } from "@/components/assistant/RulesAssistantFab";
+import { ShopAssistantFab } from "@/components/assistant/ShopAssistantFab";
 import { isFocusRoute } from "@/components/layout/focusRoutes";
 import { FeaturedEventBanner } from "@/components/residence/FeaturedEventBanner";
 
@@ -972,6 +973,7 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
           </div>
         </footer>
       </div>
+      {!focusRoute && !loadingUser && <ShopAssistantFab />}
       {!focusRoute && !loadingUser && <RulesAssistantFab user={user} />}
       {portalNotice && (
         <PortalAccessDialog

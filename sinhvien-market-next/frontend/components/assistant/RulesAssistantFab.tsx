@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { BookOpenCheck, LoaderCircle, Send, X } from "lucide-react";
 import type { AuthUser } from "@/lib/api/types";
+import { ASSISTANT_OPEN_EVENT, announceAssistantOpen } from "@/components/assistant/ShopAssistantFab";
 import { askDormRulesAssistant, type DormRulesAnswer } from "@/lib/api/residence-operations";
 
 interface Turn {
@@ -29,6 +30,14 @@ export function RulesAssistantFab({ user }: { user: AuthUser | null }) {
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: "smooth" });
   }, [turns]);
+
+  useEffect(() => {
+    const onOther = (event: Event) => {
+      if ((event as CustomEvent<{ name: string }>).detail?.name !== "rules") setOpen(false);
+    };
+    window.addEventListener(ASSISTANT_OPEN_EVENT, onOther);
+    return () => window.removeEventListener(ASSISTANT_OPEN_EVENT, onOther);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -68,7 +77,7 @@ export function RulesAssistantFab({ user }: { user: AuthUser | null }) {
           role="dialog"
           aria-label="Trợ lý nội quy KTX"
           data-testid="rules-assistant-panel"
-          className="fixed right-4 bottom-24 z-50 flex max-h-[min(560px,calc(100vh-8rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-emerald-200 bg-surface shadow-2xl dark:border-emerald-900"
+          className="fixed right-4 bottom-44 z-50 flex max-h-[min(560px,calc(100vh-12rem))] w-[min(380px,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-emerald-200 bg-surface shadow-2xl dark:border-emerald-900"
         >
           <header className="flex items-center justify-between gap-2 bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-3 text-white">
             <p className="flex items-center gap-2 text-sm font-extrabold">
@@ -170,7 +179,10 @@ export function RulesAssistantFab({ user }: { user: AuthUser | null }) {
         aria-label={open ? "Đóng trợ lý nội quy" : "Mở trợ lý nội quy"}
         aria-expanded={open}
         title="Trợ lý nội quy"
-        onClick={() => setOpen((value) => !value)}
+        onClick={() => {
+          if (!open) announceAssistantOpen("rules");
+          setOpen((value) => !value);
+        }}
         className="group fixed right-5 bottom-5 z-50 flex h-14 cursor-pointer items-center gap-2 rounded-full bg-gradient-to-br from-emerald-500 to-teal-600 px-4 text-white shadow-xl shadow-emerald-600/30 transition hover:scale-105"
       >
         {open ? <X className="h-6 w-6" /> : <BookOpenCheck className="h-6 w-6" />}

@@ -232,4 +232,67 @@ class MarketplaceMatching extends Model
         unset($row);
         return $rows;
     }
+
+    /**
+     * Same-category listings in a price band, for the shopping chatbox's "giá tương tự /
+     * nhỉnh hơn" comparisons. Seller identity only (name, verification): no building.
+     * @param list<int> $excludeIds
+     */
+    public function priceBand(int $categoryId, int $min, int $max, array $excludeIds, ?int $excludeUserId, int $limit = 8): array
+    {
+        $sql = "SELECT p.id, p.user_id, p.title, p.type, p.price, p.`condition`, p.category_id, c.name AS category_name,
+                       u.name AS seller_name, u.is_student_verified AS seller_verified,
+                       (pi.product_id IS NOT NULL) AS has_image
+                FROM products p
+                JOIN categories c ON c.id = p.category_id
+                JOIN users u ON u.id = p.user_id
+                LEFT JOIN product_images pi ON pi.product_id = p.id
+                WHERE p.status = 'active' AND p.type = 'sale' AND p.category_id = ? AND p.price BETWEEN ? AND ?";
+        $params = [$categoryId, $min, $max];
+        if ($excludeUserId !== null) {
+            $sql .= ' AND p.user_id <> ?';
+            $params[] = $excludeUserId;
+        }
+        $excludeIds = array_values(array_unique(array_map('intval', $excludeIds)));
+        if ($excludeIds !== []) {
+            $sql .= ' AND p.id NOT IN (' . implode(',', array_fill(0, count($excludeIds), '?')) . ')';
+            array_push($params, ...$excludeIds);
+        }
+        $sql .= ' ORDER BY p.price ASC, p.id DESC LIMIT ?';
+        $params[] = max(1, min($limit, 20));
+        return $this->query($sql, $params);
+    }
+
+    /**
+     * Public trust signals for sellers shown by the chatbox: visible-rating average and count,
+     * completed sales, join date. Deliberately nothing about where the seller lives.
+     * @param list<int> $sellerIds
+     * @return array<int, array{rating:float, ratingCount:int, soldCount:int, memberSince:?string}>
+     */
+    public function sellerStats(array $sellerIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $sellerIds))));
+        if ($ids === []) {
+            return [];
+        }
+        $in = implode(',', array_fill(0, count($ids), '?'));
+        $rows = $this->query(
+            "SELECT u.id, u.created_at,
+                    (SELECT ROUND(AVG(r.stars), 1) FROM ratings r WHERE r.ratee_id = u.id AND r.status = 'visible') AS rating,
+                    (SELECT COUNT(*) FROM ratings r WHERE r.ratee_id = u.id AND r.status = 'visible') AS rating_count,
+                    (SELECT COUNT(*) FROM transactions t WHERE t.seller_id = u.id AND t.order_status = 'completed') AS sold_count
+             FROM users u WHERE u.id IN ($in)",
+            $ids
+        );
+        $out = [];
+        foreach ($rows as $row) {
+            $out[(int)$row['id']] = [
+                'rating' => (float)($row['rating'] ?? 0),
+                'ratingCount' => (int)$row['rating_count'],
+                'soldCount' => (int)$row['sold_count'],
+                'memberSince' => $row['created_at'] ?? null,
+            ];
+        }
+        return $out;
+    }
 }

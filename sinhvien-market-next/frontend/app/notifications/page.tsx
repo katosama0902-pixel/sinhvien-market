@@ -18,6 +18,7 @@ import {
 import {
   getNotifications,
   markNotificationRead,
+  NOTIFICATIONS_UPDATED_EVENT,
   type UserNotification,
 } from "@/lib/api/user-flows";
 
@@ -27,9 +28,9 @@ function NotificationsContent() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (silent = false) => {
     if (!user) return;
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       setItems(await getNotifications(user));
       setError("");
@@ -42,7 +43,26 @@ function NotificationsContent() {
 
   useEffect(() => {
     if (loadingUser || !user) return;
-    void Promise.resolve().then(refresh);
+    void Promise.resolve().then(() => refresh());
+  }, [loadingUser, refresh, user]);
+
+  // Pick up new notifications without a reload: quiet refresh every 15 s while
+  // the tab is visible, and right away on focus or when the bell marks one read.
+  useEffect(() => {
+    if (loadingUser || !user) return;
+    const quiet = () => {
+      if (document.visibilityState === "visible") void refresh(true);
+    };
+    const timer = window.setInterval(quiet, 15000);
+    window.addEventListener("focus", quiet);
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, quiet);
+    document.addEventListener("visibilitychange", quiet);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", quiet);
+      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, quiet);
+      document.removeEventListener("visibilitychange", quiet);
+    };
   }, [loadingUser, refresh, user]);
 
   async function markRead(id: number) {

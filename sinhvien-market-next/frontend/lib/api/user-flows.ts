@@ -1098,12 +1098,23 @@ export async function getNotifications(
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
 }
 
+/** Fired on window after a notification changes, so the header bell and the
+ * notifications page refresh together instead of waiting for the next poll. */
+export const NOTIFICATIONS_UPDATED_EVENT = "svm-notifications-updated";
+
+function announceNotificationsChanged() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(NOTIFICATIONS_UPDATED_EVENT));
+  }
+}
+
 export async function markNotificationRead(notificationId: number): Promise<void> {
   if (!USE_MOCK) {
     await apiRequest<{ message: string }>("/user/notifications/mark-read", {
       method: "POST",
       body: { id: notificationId },
     });
+    announceNotificationsChanged();
     return;
   }
   const store = readStore();
@@ -1114,6 +1125,7 @@ export async function markNotificationRead(notificationId: number): Promise<void
     notification.isRead = true;
     writeStore(store);
   }
+  announceNotificationsChanged();
 }
 
 export async function getRewards(user: AuthUser): Promise<RewardsSummary> {

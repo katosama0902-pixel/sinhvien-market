@@ -1334,7 +1334,7 @@ class NextApiController extends ApiController
         $items = $model->getByUser((int)$user['id'], 100);
         $this->success(array_map(static fn(array $n): array => [
             'id' => (int)$n['id'], 'title' => $n['title'], 'body' => $n['body'] ?? '',
-            'type' => $n['type'], 'href' => $n['link'], 'isRead' => (bool)$n['is_read'],
+            'type' => $n['type'], 'href' => Notification::appPath($n['link'] ?? null), 'isRead' => (bool)$n['is_read'],
             'createdAt' => $n['created_at'],
         ], $items));
     }

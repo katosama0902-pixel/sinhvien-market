@@ -47,6 +47,15 @@ import { RulesAssistantFab } from "@/components/assistant/RulesAssistantFab";
 import { ShopAssistantFab } from "@/components/assistant/ShopAssistantFab";
 import { isFocusRoute } from "@/components/layout/focusRoutes";
 import { FeaturedEventBanner } from "@/components/residence/FeaturedEventBanner";
+import {
+  getNotifications,
+  markNotificationRead,
+  NOTIFICATIONS_UPDATED_EVENT,
+  type UserNotification,
+} from "@/lib/api/user-flows";
+
+/** How often the header bell re-checks for new notifications while the tab is visible. */
+const NOTIFICATION_POLL_MS = 15000;
 
 interface MainShellContextValue {
   user: AuthUser | null;
@@ -115,6 +124,50 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
   useEffect(() => {
     loadUser();
   }, [loadUser]);
+
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const loadNotifications = useCallback(async () => {
+    if (!user) return;
+    try {
+      setNotifications(await getNotifications(user));
+    } catch {
+      // Keep the last list; the next poll retries.
+    }
+  }, [user]);
+
+  // Near-real-time bell: poll while the tab is visible, and refresh at once on
+  // focus, on tab return, and when a notification is marked read elsewhere.
+  useEffect(() => {
+    if (!user) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadNotifications();
+    };
+    void Promise.resolve().then(loadNotifications);
+    const timer = window.setInterval(refresh, NOTIFICATION_POLL_MS);
+    window.addEventListener("focus", refresh);
+    window.addEventListener(NOTIFICATIONS_UPDATED_EVENT, refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener(NOTIFICATIONS_UPDATED_EVENT, refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [user, loadNotifications]);
+
+  const visibleNotifications = user ? notifications : [];
+  const unreadNotifications = visibleNotifications.filter((n) => !n.isRead).length;
+  const latestNotifications = visibleNotifications.slice(0, 5);
+
+  const openNotification = (item: UserNotification) => {
+    setNotifOpen(false);
+    if (!item.isRead) {
+      setNotifications((current) =>
+        current.map((n) => (n.id === item.id ? { ...n, isRead: true } : n)),
+      );
+      void markNotificationRead(item.id).catch(() => {});
+    }
+  };
 
   useEffect(() => {
     function handleOutsideClick(e: MouseEvent) {
@@ -522,37 +575,81 @@ export function MainShell({ children, initialSearch = "" }: MainShellProps) {
                     <div ref={notifMenuRef} className="relative">
                       <button
                         type="button"
-                        onClick={() => setNotifOpen((prev) => !prev)}
-                        aria-label="Thông báo"
+                        onClick={() => {
+                          setNotifOpen((prev) => !prev);
+                          void loadNotifications();
+                        }}
+                        aria-label={
+                          unreadNotifications
+                            ? `Thông báo (${unreadNotifications} chưa đọc)`
+                            : "Thông báo"
+                        }
                         className="relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-stone-600 transition hover:bg-brand-50 hover:text-brand-600 dark:text-stone-300 dark:hover:bg-stone-800 dark:hover:text-white"
                       >
                         <Bell className="h-4 w-4" />
-                        <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-brand-600" />
+                        {unreadNotifications > 0 && (
+                          <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-600 px-1 text-[10px] leading-none font-bold text-white tabular-nums">
+                            {unreadNotifications > 9 ? "9+" : unreadNotifications}
+                          </span>
+                        )}
                       </button>
 
                       {notifOpen && (
                         <div className="absolute right-0 mt-2 w-80 overflow-hidden rounded-2xl border border-border bg-surface text-fg shadow-2xl">
-                          <div className="border-b border-border px-4 py-2.5 text-xs font-extrabold tracking-wider text-muted uppercase">
-                            Thông báo hệ thống
+                          <div className="flex items-center justify-between border-b border-border px-4 py-2.5 text-xs font-extrabold tracking-wider text-muted uppercase">
+                            <span>Thông báo</span>
+                            {unreadNotifications > 0 && (
+                              <span className="normal-case tracking-normal text-primary">
+                                {unreadNotifications} chưa đọc
+                              </span>
+                            )}
                           </div>
-                          <div className="divide-y divide-border text-xs">
-                            <div className="px-4 py-3">
-                              <p className="font-bold text-fg">
-                                🎉 Chào mừng đến với SinhVienMarket!
-                              </p>
-                              <p className="mt-0.5 text-muted">
-                                Hệ thống chợ sinh viên KTX đã liên kết đồng bộ cả cổng Sinh Viên và Admin Panel.
-                              </p>
+                          {latestNotifications.length === 0 ? (
+                            <p className="px-4 py-6 text-center text-xs text-muted">
+                              Chưa có thông báo nào.
+                            </p>
+                          ) : (
+                            <div className="max-h-96 divide-y divide-border overflow-y-auto text-xs">
+                              {latestNotifications.map((item) => {
+                                const body = (
+                                  <>
+                                    <p className="flex items-start gap-2 font-bold text-fg">
+                                      {!item.isRead && (
+                                        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
+                                      )}
+                                      <span className="line-clamp-2">{item.title}</span>
+                                    </p>
+                                    {item.body && (
+                                      <p className="mt-0.5 line-clamp-2 text-muted">{item.body}</p>
+                                    )}
+                                  </>
+                                );
+                                const rowClass = cn(
+                                  "block px-4 py-3 transition hover:bg-surface-2",
+                                  item.isRead && "opacity-70",
+                                );
+                                return item.href ? (
+                                  <Link
+                                    key={item.id}
+                                    href={item.href}
+                                    onClick={() => openNotification(item)}
+                                    className={rowClass}
+                                  >
+                                    {body}
+                                  </Link>
+                                ) : (
+                                  <button
+                                    key={item.id}
+                                    type="button"
+                                    onClick={() => openNotification(item)}
+                                    className={cn(rowClass, "w-full text-left")}
+                                  >
+                                    {body}
+                                  </button>
+                                );
+                              })}
                             </div>
-                            <div className="px-4 py-3">
-                              <p className="font-bold text-fg">
-                                🎁 Sự kiện Giveaway đang mở
-                              </p>
-                              <p className="mt-0.5 text-muted">
-                                Tham gia bốc thăm trúng thưởng miễn phí ngay tại trang chủ.
-                              </p>
-                            </div>
-                          </div>
+                          )}
                           <Link
                             href="/notifications"
                             onClick={() => setNotifOpen(false)}
